@@ -22,9 +22,11 @@
 #include <Kite/Log.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/UIComponents.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 namespace {
@@ -183,8 +185,6 @@ void MechRigDemoScript::OnCreate() {
     m_CurrentMuzzleWorld = m_SpawnPos + kMainGunBindPos + m_CurrentBarrelDirWorld * kBarrelLengthM;
 
     m_FxPoolReady = false;
-    m_AimReticleEnt = Kite::Entity{};
-    m_GunReticleEnt = Kite::Entity{};
     m_MuzzleFlashEnt = Kite::Entity{};
     m_MuzzleFlashTimer = 0.0f;
     for (auto& s : m_Shells) s = ActiveShell{};
@@ -203,6 +203,9 @@ void MechRigDemoScript::OnCreate() {
     m_PrevRMB = false;
 
     EnsureFxPool();
+    SetUI("hudVisible", !AutoDemo && FollowCamera);
+    SetUI("gunReticleVisible", false);
+    SetUI("gunnerZoom", false);
 
     KITE_INFO("MechRigDemo [War Thunder Mode]: Click viewport to lock mouse | Mouse/Arrows: Turret Aim | LMB/Space: Fire | RMB/V: Gunner Zoom | W/S: Drive | A/D: Turn Hull | Q/E: Strafe | Shift: Sprint | Scroll: Zoom | C: Crouch | T: Target Lock | P: AutoDemo | R: Reset");
 }
@@ -298,9 +301,6 @@ void MechRigDemoScript::EnsureFxPool() {
         return ent;
     };
 
-    m_AimReticleEnt = makeFxMesh("WT_AimMarker", glm::vec4(0.95f, 0.98f, 1.0f, 1.0f), 0.34f);
-    m_GunReticleEnt = makeFxMesh("WT_GunMarker", glm::vec4(0.20f, 1.0f, 0.35f, 1.0f), 0.44f);
-
     m_MuzzleFlashEnt = makeFxMesh("WT_MuzzleFlash", glm::vec4(1.0f, 0.85f, 0.28f, 1.0f), 1.4f);
     if (m_MuzzleFlashEnt) {
         auto& pl = m_MuzzleFlashEnt.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.72f, 0.28f), 12.0f, 10.0f, 1.5f);
@@ -342,10 +342,6 @@ void MechRigDemoScript::ResetFxState() {
         e.Active = false;
         e.Timer = 0.0f;
         SetEntityVisible(e.Ent, false);
-    }
-    if (AutoDemo) {
-        SetEntityVisible(m_AimReticleEnt, false);
-        SetEntityVisible(m_GunReticleEnt, false);
     }
 }
 
@@ -617,8 +613,95 @@ void MechRigDemoScript::UpdateCameraAndAim(float dt) {
     }
 }
 
+void MechRigDemoScript::UpdateReticleHUD(const glm::vec3& camPos, const glm::vec3& camFwd, float fovDeg) {
+    const bool hudActive = !AutoDemo && FollowCamera;
+    SetUI("hudVisible", hudActive);
+    SetUI("gunnerZoom", hudActive && m_GunnerZoom);
+    SetUI("targetLocked", TrackTargetMarker);
+
+    const bool reloading = (m_ReloadCooldown > 0.001f);
+    SetUI("gunReloading", reloading);
+    const float reloadProg = (ReloadTime > 1e-4f)
+        ? std::clamp(1.0f - (m_ReloadCooldown / ReloadTime), 0.0f, 1.0f)
+        : 1.0f;
+    SetUI("reloadProgress", reloadProg);
+
+    const float distM = glm::length(m_ActualAimWorldPos - m_CurrentMuzzleWorld);
+    char buf[32]{};
+    if (distM >= 199.5f) {
+        std::snprintf(buf, sizeof(buf), ">200 m");
+    } else {
+        std::snprintf(buf, sizeof(buf), "%.0f m", distM);
+    }
+    SetUI("rangeText", std::string(buf));
+
+    if (reloading) {
+        std::snprintf(buf, sizeof(buf), "RELOAD %.1fs", m_ReloadCooldown);
+        SetUI("reloadText", std::string(buf));
+    } else if (TrackTargetMarker) {
+        SetUI("reloadText", std::string("LOCK"));
+    } else {
+        SetUI("reloadText", std::string("READY"));
+    }
+
+    if (!hudActive) {
+        SetUI("gunReticleVisible", false);
+        return;
+    }
+
+    const Kite::Entity hudEnt = FindEntityByTag("MechHUD");
+    std::shared_ptr<Kite::UIInstance> uiInst;
+    if (hudEnt && hudEnt.HasComponent<Kite::UICanvasComponent>()) {
+        uiInst = hudEnt.GetComponent<Kite::UICanvasComponent>().Instance;
+    }
+
+    float aspect = 16.0f / 9.0f;
+    if (uiInst) {
+        const auto& mapping = uiInst->GetLastMapping();
+        if (mapping.IsValid && mapping.ViewportSize.y > 1.0f) {
+            aspect = mapping.ViewportSize.x / mapping.ViewportSize.y;
+        }
+    }
+
+    const glm::vec3 fwd = glm::normalize(camFwd);
+    const glm::vec3 right = glm::normalize(glm::cross(fwd, glm::vec3(0.0f, 1.0f, 0.0f)));
+    const glm::vec3 up = glm::cross(right, fwd);
+    const glm::vec3 toTarget = m_ActualAimWorldPos - camPos;
+    const float z = glm::dot(toTarget, fwd);
+    const float x = glm::dot(toTarget, right);
+    const float y = glm::dot(toTarget, up);
+    const float tanHalfFovY = std::tan(glm::radians(std::clamp(fovDeg, 5.0f, 165.0f) * 0.5f));
+    const float tanHalfFovX = tanHalfFovY * aspect;
+
+    bool inFront = false;
+    float screenU = 0.5f;
+    float screenV = 0.5f;
+    if (z > 0.25f && tanHalfFovY > 1e-4f && tanHalfFovX > 1e-4f) {
+        screenU = 0.5f + 0.5f * (x / (z * tanHalfFovX));
+        screenV = 0.5f - 0.5f * (y / (z * tanHalfFovY));
+        inFront = (screenU >= 0.02f && screenU <= 0.98f && screenV >= 0.02f && screenV <= 0.98f);
+    }
+
+    SetUI("gunReticleVisible", inFront);
+    if (inFront && uiInst) {
+        if (auto* gunNode = uiInst->FindNodeByID("wt_gun_reticle")) {
+            const glm::vec2 nextAnchor(screenU, screenV);
+            if (glm::length(gunNode->Transform.AnchorMin - nextAnchor) > 1e-4f ||
+                glm::length(gunNode->Transform.AnchoredPosition) > 1e-4f) {
+                gunNode->Transform.AnchorMin = nextAnchor;
+                gunNode->Transform.AnchorMax = nextAnchor;
+                gunNode->Transform.AnchoredPosition = glm::vec2(0.0f);
+                uiInst->MarkLayoutDirty();
+            }
+        }
+    }
+}
+
 void MechRigDemoScript::OnLateUpdate(Kite::Timestep ts) {
     if (!FollowCamera || AutoDemo || !HasComponent<Kite::TransformComponent>()) {
+        SetUI("hudVisible", false);
+        SetUI("gunReticleVisible", false);
+        SetUI("gunnerZoom", false);
         return;
     }
     const float dt = std::clamp(ts.GetSeconds(), 0.0f, 0.05f);
@@ -657,14 +740,16 @@ void MechRigDemoScript::OnLateUpdate(Kite::Timestep ts) {
     camPos.y += m_CamShake * 0.16f;
 
     Kite::Entity camEnt = FindEntityByTag("MainCamera");
+    const float currentFov = glm::mix(50.0f, 22.0f, m_RenderZoomBlend);
     if (camEnt && camEnt.HasComponent<Kite::TransformComponent>()) {
         auto& camTc = camEnt.GetComponent<Kite::TransformComponent>();
         camTc.Translation = camPos;
         camTc.Rotation = glm::normalize(glm::quatLookAt(renderFwd, glm::vec3(0.0f, 1.0f, 0.0f)));
         if (camEnt.HasComponent<Kite::CameraComponent>()) {
-            camEnt.GetComponent<Kite::CameraComponent>().FOV = glm::mix(50.0f, 22.0f, m_RenderZoomBlend);
+            camEnt.GetComponent<Kite::CameraComponent>().FOV = currentFov;
         }
     }
+    UpdateReticleHUD(camPos, renderFwd, currentFov);
 }
 
 void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
@@ -797,8 +882,6 @@ void MechRigDemoScript::OnFixedUpdate(Kite::Timestep ts) {
 void MechRigDemoScript::UpdateAutoDemo(float dt) {
     const glm::quat kIdentity(1.0f, 0.0f, 0.0f, 0.0f);
     SetRigControlBool("enable_scene_target", true);
-    SetEntityVisible(m_AimReticleEnt, false);
-    SetEntityVisible(m_GunReticleEnt, false);
 
     m_Time += dt;
     m_RecoilTimer += dt;
@@ -1127,34 +1210,6 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
     }
     if (!hitBarrel) {
         m_ActualAimWorldPos = m_CurrentMuzzleWorld + m_CurrentBarrelDirWorld * 110.0f;
-    }
-
-    // Scale both 3D markers subtly by camera distance so they remain crisp and readable at any range.
-    const Kite::Entity camEntForScale = FindEntityByTag("MainCamera");
-    const glm::vec3 camWorldPos = (camEntForScale && camEntForScale.HasComponent<Kite::TransformComponent>())
-        ? camEntForScale.GetComponent<Kite::TransformComponent>().Translation
-        : m_SmoothedPivot;
-    if (m_AimReticleEnt && m_AimReticleEnt.HasComponent<Kite::TransformComponent>()) {
-        auto& aimTc = m_AimReticleEnt.GetComponent<Kite::TransformComponent>();
-        aimTc.Translation = targetWorld;
-        const float dist = glm::length(targetWorld - camWorldPos);
-        aimTc.Scale = glm::vec3(std::clamp(dist * 0.014f, 0.20f, 1.15f));
-        SetEntityVisible(m_AimReticleEnt, true);
-    }
-    if (m_GunReticleEnt && m_GunReticleEnt.HasComponent<Kite::TransformComponent>()) {
-        auto& gunTc = m_GunReticleEnt.GetComponent<Kite::TransformComponent>();
-        gunTc.Translation = m_ActualAimWorldPos;
-        const float dist = glm::length(m_ActualAimWorldPos - camWorldPos);
-        gunTc.Scale = glm::vec3(std::clamp(dist * 0.018f, 0.24f, 1.40f));
-        if (m_GunReticleEnt.HasComponent<Kite::MeshInstance3D>()) {
-            auto& mesh = m_GunReticleEnt.GetComponent<Kite::MeshInstance3D>();
-            const glm::vec4 col = (m_ReloadCooldown > 0.0f)
-                ? glm::vec4(1.0f, 0.45f, 0.12f, 1.0f)
-                : glm::vec4(0.18f, 1.0f, 0.35f, 1.0f);
-            mesh.Color1 = col;
-            mesh.Color2 = col;
-        }
-        SetEntityVisible(m_GunReticleEnt, true);
     }
 
     // 4. Body Suspension (Crouch + Walk Bob + Landing Bump + Terrain Slope + Directional Recoil Kick)

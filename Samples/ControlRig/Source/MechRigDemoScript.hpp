@@ -92,6 +92,7 @@ private:
     void SpawnExplosion(const glm::vec3& pos, float scaleMul = 1.0f);
     void UpdateBallisticsAndFx(float dt);
     void UpdateCameraAndAim(float dt);
+    void UpdateReticleHUD(const glm::vec3& camPos, const glm::vec3& camFwd, float fovDeg);
     void UpdateAutoDemo(float dt);
     void UpdatePlayableMech(float dt);
 
@@ -142,8 +143,6 @@ private:
     int m_LastSteppedPair = 1;
 
     bool m_FxPoolReady = false;
-    Kite::Entity m_AimReticleEnt{};
-    Kite::Entity m_GunReticleEnt{};
     Kite::Entity m_MuzzleFlashEnt{};
     float m_MuzzleFlashTimer = 0.0f;
     std::array<ActiveShell, 6> m_Shells{};

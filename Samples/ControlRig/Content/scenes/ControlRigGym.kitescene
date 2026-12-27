@@ -796,3 +796,27 @@ Entities:
       Parent: 0
       InheritTransform: true
       InheritScale: true
+  - Entity: 7300000000000000040
+    TagComponent:
+      Tag: MechHUD
+    EntityStateComponent:
+      EnabledSelf: true
+      VisibleSelf: true
+      HiddenInGame: false
+      EditorOnly: false
+    LayerComponent:
+      Layer: 0
+    TransformComponent:
+      Translation: [ 0.000000 , 0.000000 , 0.000000 ]
+      Rotation: [ 1.000000 , 0.000000 , 0.000000 , 0.000000 ]
+      Scale: [ 1.000000 , 1.000000 , 1.000000 ]
+    HierarchyComponent:
+      Parent: 0
+      InheritTransform: true
+      InheritScale: true
+    UICanvasComponent:
+      AssetHandle: 7300000000004000001
+      AssetPath: ui/MechReticleHUD.kiteasset
+      DataSourceEntityID: 7300000000000000020
+      SortOrder: 10
+      Visible: true

@@ -1,0 +1,458 @@
+# KiteFileIdentity: 1 7300000000004000001
+Canvas {
+    uid: 1
+    id: "mech_reticle_hud"
+    referenceResolution: [1920, 1080]
+    scaleMode: "ScaleWithScreenSize"
+    matchWidthOrHeight: 0.5
+    raycastTarget: false
+
+    Panel {
+        id: "wt_hud_root"
+        visible: "{hudVisible ?? false}"
+        anchorMin: [0, 0]
+        anchorMax: [1, 1]
+        pivot: [0.5, 0.5]
+        anchoredPosition: [0, 0]
+        sizeDelta: [0, 0]
+        color: "#00000000"
+        borderWidth: 0
+        raycastTarget: false
+
+        Panel {
+            id: "wt_gunner_optics"
+            visible: "{gunnerZoom ?? false}"
+            anchorMin: [0, 0]
+            anchorMax: [1, 1]
+            pivot: [0.5, 0.5]
+            anchoredPosition: [0, 0]
+            sizeDelta: [0, 0]
+            color: "#00000000"
+            borderWidth: 0
+            raycastTarget: false
+
+            Panel {
+                id: "wt_optic_hbar_l"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-175, 0]
+                sizeDelta: [280, 2]
+                color: "#0B1014B8"
+                borderColor: "#FFFFFF55"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_optic_hbar_r"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [175, 0]
+                sizeDelta: [280, 2]
+                color: "#0B1014B8"
+                borderColor: "#FFFFFF55"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-190, 0]
+                sizeDelta: [2, 10]
+                color: "#10161CC8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-130, 0]
+                sizeDelta: [2, 10]
+                color: "#10161CC8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-70, 0]
+                sizeDelta: [2, 10]
+                color: "#10161CC8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [70, 0]
+                sizeDelta: [2, 10]
+                color: "#10161CC8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [130, 0]
+                sizeDelta: [2, 10]
+                color: "#10161CC8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [190, 0]
+                sizeDelta: [2, 10]
+                color: "#10161CC8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_optic_vbar"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 145]
+                sizeDelta: [2, 220]
+                color: "#0B1014B8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 65]
+                sizeDelta: [22, 2]
+                color: "#10161CD8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 110]
+                sizeDelta: [18, 2]
+                color: "#10161CD8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 155]
+                sizeDelta: [14, 2]
+                color: "#10161CD8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 200]
+                sizeDelta: [12, 2]
+                color: "#10161CD8"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_optic_badge"
+                anchorMin: [0.5, 0]
+                anchorMax: [0.5, 0]
+                pivot: [0.5, 0]
+                anchoredPosition: [0, 24]
+                sizeDelta: [180, 26]
+                color: "#0A0D1268"
+                borderColor: "#FFFFFF18"
+                borderWidth: 1
+                cornerRadius: 4
+                raycastTarget: false
+
+                Text {
+                    anchorMin: [0.5, 0.5]
+                    anchorMax: [0.5, 0.5]
+                    pivot: [0.5, 0.5]
+                    anchoredPosition: [0, 0]
+                    text: "GUNNER OPTICS  2.3x"
+                    fontSize: 12
+                    color: "#E8ECF2E0"
+                    autoSize: true
+                    raycastTarget: false
+                }
+            }
+        }
+
+        Panel {
+            id: "wt_aim_reticle"
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
+            pivot: [0.5, 0.5]
+            anchoredPosition: [0, 0]
+            sizeDelta: [64, 64]
+            color: "#00000000"
+            borderWidth: 0
+            raycastTarget: false
+
+            Panel {
+                id: "wt_aim_ring_bg"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                sizeDelta: [48, 48]
+                color: "#00000000"
+                borderColor: "#0000006E"
+                borderWidth: 1
+                cornerRadius: 24
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_aim_ring"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                sizeDelta: [44, 44]
+                color: "#00000000"
+                borderColor: "{targetLocked ? #6EE7FFE6 : #F4F8FFDC}"
+                borderWidth: 2
+                cornerRadius: 22
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, -27]
+                sizeDelta: [2, 8]
+                color: "#FFFFFFE6"
+                borderColor: "#00000090"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 27]
+                sizeDelta: [2, 8]
+                color: "#FFFFFFE6"
+                borderColor: "#00000090"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-27, 0]
+                sizeDelta: [8, 2]
+                color: "#FFFFFFE6"
+                borderColor: "#00000090"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [27, 0]
+                sizeDelta: [8, 2]
+                color: "#FFFFFFE6"
+                borderColor: "#00000090"
+                borderWidth: 1
+                cornerRadius: 1
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_aim_dot"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                sizeDelta: [4, 4]
+                color: "#FFFFFFF2"
+                borderColor: "#000000A8"
+                borderWidth: 1
+                cornerRadius: 2
+                raycastTarget: false
+            }
+        }
+
+        Panel {
+            id: "wt_gun_reticle"
+            visible: "{gunReticleVisible ?? false}"
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
+            pivot: [0.5, 0.5]
+            anchoredPosition: [0, 0]
+            sizeDelta: [44, 44]
+            color: "#00000000"
+            borderWidth: 0
+            raycastTarget: false
+
+            RadialGauge {
+                id: "wt_reload_gauge"
+                visible: "{gunReloading ?? false}"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                sizeDelta: [38, 38]
+                startAngle: -90
+                endAngle: 270
+                thickness: 2.5
+                value: "{reloadProgress ?? 1.0}"
+                color: "#FF982EE8"
+                trackColor: "#00000055"
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_gun_ring_bg"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                sizeDelta: [30, 30]
+                color: "#00000000"
+                borderColor: "#00000078"
+                borderWidth: 1
+                cornerRadius: 15
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_gun_ring"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                sizeDelta: [26, 26]
+                color: "#00000000"
+                borderColor: "{gunReloading ? #FF9230E8 : #3BF26CE8}"
+                borderWidth: 2
+                cornerRadius: 13
+                raycastTarget: false
+            }
+
+            Panel {
+                id: "wt_gun_dot"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                sizeDelta: [4, 4]
+                color: "{gunReloading ? #FFA64DFF : #66FF8EFF}"
+                borderColor: "#000000A0"
+                borderWidth: 1
+                cornerRadius: 2
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, -16]
+                sizeDelta: [2, 5]
+                color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 16]
+                sizeDelta: [2, 5]
+                color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [-16, 0]
+                sizeDelta: [5, 2]
+                color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
+                borderWidth: 0
+                raycastTarget: false
+            }
+
+            Panel {
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [16, 0]
+                sizeDelta: [5, 2]
+                color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
+                borderWidth: 0
+                raycastTarget: false
+            }
+        }
+
+        Panel {
+            id: "wt_range_pill"
+            anchorMin: [0.5, 0.5]
+            anchorMax: [0.5, 0.5]
+            pivot: [0.5, 0]
+            anchoredPosition: [0, 38]
+            sizeDelta: [176, 24]
+            color: "#0A0D1268"
+            borderColor: "#FFFFFF1A"
+            borderWidth: 1
+            cornerRadius: 4
+            raycastTarget: false
+
+            Text {
+                id: "wt_range_text"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [0, 0]
+                text: "{rangeText ?? --- m}   {reloadText ?? READY}"
+                fontSize: 12
+                color: "{gunReloading ? #FFB35CF0 : #E8F2ECE6}"
+                autoSize: true
+                raycastTarget: false
+            }
+        }
+    }
+}
