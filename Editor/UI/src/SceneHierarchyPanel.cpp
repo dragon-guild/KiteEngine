@@ -24,6 +24,7 @@
 #include <Kite/JointComponents.hpp>
 #include <Kite/ScriptComponents.hpp>
 #include <Kite/LightingComponents.hpp>
+#include <Kite/DefaultLightingPreset.hpp>
 #include <Kite/CameraComponents.hpp>
 #include <Kite/AudioComponents.hpp>
 #include <Kite/AnimationComponents.hpp>
@@ -417,7 +418,7 @@ namespace Kite {
                     auto& tc = lightEntity.GetComponent<TransformComponent>();
                     tc.Translation = glm::vec3(0.0f, 25.0f, 0.0f);
                     auto& dlc = lightEntity.AddComponent<DirectionalLightComponent>();
-                    dlc.DirectionMode = SunDirectionMode::TransformRotation;
+                    DefaultDaylightLighting::ApplySunDefaults(dlc, SunDirectionMode::TransformRotation);
                     tc.Rotation = dlc.GetRotationFromAngles();
                     lightEntity.RecomputeWorldTransform();
                     m_SelectedEntity = lightEntity;
@@ -488,7 +489,8 @@ namespace Kite {
                 if (m_OnBeginSceneTransaction) m_OnBeginSceneTransaction("Create Main Camera", "", {});
                 auto camEntity = m_Scene->CreateEntity("Main Camera");
                 camEntity.GetComponent<TransformComponent>().Translation = glm::vec3(0.0f, 2.0f, 5.0f);
-                camEntity.AddComponent<CameraComponent>(60.0f, 0.1f, 2000.0f, !hasExistingPrimaryCam());
+                auto& cam = camEntity.AddComponent<CameraComponent>(50.0f, 0.1f, 2400.0f, !hasExistingPrimaryCam());
+                DefaultDaylightLighting::ApplyCameraPostProcessDefaults(cam);
                 camEntity.RecomputeWorldTransform();
                 m_SelectedEntity = camEntity;
                 if (m_OnCommitSceneTransaction) m_OnCommitSceneTransaction(false);
@@ -590,7 +592,7 @@ namespace Kite {
                 // material authoring. Runtime/serialized defaults remain background-only;
                 // this explicit authoring action opts the new sky into its ambient fallback.
                 auto& skybox = skyEntity.AddComponent<SkyboxComponent>();
-                skybox.EnvironmentLighting = true;
+                DefaultDaylightLighting::ApplySkyDefaults(skybox);
                 m_SelectedEntity = skyEntity;
                 if (m_OnCommitSceneTransaction) m_OnCommitSceneTransaction(false);
             }

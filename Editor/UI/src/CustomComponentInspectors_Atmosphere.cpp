@@ -15,6 +15,7 @@
 #include "EntityInspectorInternal.hpp"
 
 #include <Kite/AtmosphereMath.hpp>
+#include <Kite/DefaultLightingPreset.hpp>
 #include <Kite/LightingComponents.hpp>
 #include <Kite/PlatformUtils.hpp>
 
@@ -365,27 +366,17 @@ namespace Kite {
         Entity skyEnt = scene.CreateEntity("Physical Sky");
         skyEnt.SetParent(rigRoot);
         auto& sky = skyEnt.AddComponent<SkyboxComponent>();
-        sky.Enabled = true;
-        sky.EnvironmentLighting = true;
-        sky.Type = SkyboxType::PhysicalAtmosphere;
-        sky.SyncWithSun = true;
-        auto& clouds = skyEnt.AddComponent<VolumetricCloudComponent>();
-        clouds.Enabled = true;
-        clouds.Coverage = 0.45f;
+        DefaultDaylightLighting::ApplySkyDefaults(sky);
+
+        Entity fogEnt = scene.CreateEntity("Volumetric Fog");
+        fogEnt.SetParent(rigRoot);
+        auto& fog = fogEnt.AddComponent<VolumetricFogComponent>();
+        DefaultDaylightLighting::ApplyVolumetricFogDefaults(fog);
 
         Entity sunEnt = scene.CreateEntity("Directional Sun");
         sunEnt.SetParent(rigRoot);
         auto& sun = sunEnt.AddComponent<DirectionalLightComponent>();
-        sun.AtmosphereSunLight = true;
-        sun.AtmosphereSunIndex = 0;
-        sun.DirectionMode = SunDirectionMode::TransformRotation;
-        sun.Azimuth = 45.0f;
-        sun.Elevation = 48.0f;
-        sun.UseTemperature = true;
-        sun.TemperatureK = 5800.0f;
-        sun.Intensity = 1.0f;
-        sun.SourceAngleDeg = 0.53f;
-        sun.CastShadows = true;
+        DefaultDaylightLighting::ApplySunDefaults(sun, SunDirectionMode::TransformRotation);
         sunEnt.GetComponent<TransformComponent>().Rotation = sun.GetRotationFromAngles();
         sunEnt.RecomputeWorldTransform();
 

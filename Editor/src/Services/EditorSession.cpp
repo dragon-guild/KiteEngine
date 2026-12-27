@@ -14,6 +14,7 @@
 
 #include "EditorServicePreamble.hpp"
 #include "WorldRegionSession.hpp"
+#include <Kite/DefaultLightingPreset.hpp>
 
 void EditorLayer::CompileAndHotReloadAssets(bool forceRebakeAll) {
     if (WorkFrozen()) return;
@@ -245,6 +246,7 @@ void EditorLayer::NewScene() {
     m_SimulationDriver.Reset();
 
     m_Scene->Clear();
+    Kite::DefaultDaylightLighting::PopulateDefaultDaylightScene(*m_Scene, true);
     m_PhysicsScene = std::make_unique<Kite::PhysicsScene>(BuildProjectPhysicsSettings());
     ApplyProjectPhysicsSettingsToEditor();
     m_CurrentScenePath.clear();
@@ -260,13 +262,13 @@ void EditorLayer::NewScene() {
     m_AssetPreviewPanel.SetSceneContext(m_Scene.get(), m_PhysicsScene.get(), &m_SerializerContext);
     m_PrefabStudioPanel.SetSceneContext(m_Scene.get(), m_PhysicsScene.get(), &m_SerializerContext);
     PropagateSceneContextToWorkspaceTabs();
-    m_CompileNotificationMessage = "Created new empty scene";
+    m_CompileNotificationMessage = "Created new scene with default daylight lighting";
     m_SceneSavedData = SerializeEditorScene();
     m_SceneHistory.Clear();
     m_SceneHistory.MarkSaved();
     m_CompileNotificationTimer = 3.5f;
     UpdateWindowTitle();
-    KITE_INFO("Editor: Created new empty scene");
+    KITE_INFO("Editor: Created new scene with default daylight lighting");
 }
 
 
@@ -309,6 +311,7 @@ void EditorLayer::OpenScene(const std::filesystem::path& filepath) {
 
     // 3. Create a fresh PhysicsScene; rendering remains owned by the view service
     m_Scene->Clear();
+    Kite::DefaultDaylightLighting::PopulateDefaultDaylightScene(*m_Scene, true);
     m_PhysicsScene = std::make_unique<Kite::PhysicsScene>(BuildProjectPhysicsSettings());
     ApplyProjectPhysicsSettingsToEditor();
     if (auto proj = Kite::Project::GetActive()) {
@@ -457,6 +460,8 @@ void EditorLayer::NewProject() {
     project->GetConfig().AssetDirectory = "Content";
     project->GetConfig().ScriptDirectory = "Source";
     project->GetConfig().StartScene.clear();
+    Kite::DefaultDaylightLighting::ApplyProjectRenderSettingsDefaults(project->GetConfig().RenderSettings);
+    project->GetConfig().HasAuthoredRenderSettings = true;
 
     if (!m_Attaching) {
         Kite::ProjectSerializer serializer(project);

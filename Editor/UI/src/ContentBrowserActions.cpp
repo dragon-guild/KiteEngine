@@ -22,6 +22,8 @@
 #include <Kite/AssetPreviewPanel.hpp>
 #include <Kite/AssetSerializer.hpp>
 #include <Kite/AssetTypes.hpp>
+#include <Kite/DefaultLightingPreset.hpp>
+#include <Kite/SceneSerializer.hpp>
 #include <Kite/EditorIcons.hpp>
 #include <Kite/EditorTheme.hpp>
 #include <Kite/FileSystem.hpp>
@@ -99,9 +101,20 @@ namespace Kite {
 
     std::filesystem::path ContentBrowserPanel::CreateNewScene(const std::filesystem::path& parentDir, const std::string& baseName) {
         std::filesystem::path newPath = MakeUniqueAssetPath(parentDir, baseName, ".kitescene");
+        if (newPath.empty()) {
+            return newPath;
+        }
+        Scene scene;
+        DefaultDaylightLighting::PopulateDefaultDaylightScene(scene, true);
+        SceneSerializer serializer(&scene, nullptr);
+        std::string yaml = serializer.SerializeToString();
+        const std::string defaultHeader = "Scene: Untitled";
+        if (const size_t pos = yaml.find(defaultHeader); pos != std::string::npos) {
+            yaml.replace(pos, defaultHeader.size(), "Scene: " + PathToUtf8(newPath.stem()));
+        }
         std::ofstream fout(newPath);
         if (fout.is_open()) {
-            fout << "# Kite Scene Definition File\nScene: " << PathToUtf8(newPath.stem()) << "\nEntities:\n";
+            fout << yaml;
             fout.close();
             AssetManager::GetOrCreateMetadata(newPath);
         }
