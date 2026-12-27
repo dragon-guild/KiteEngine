@@ -82,6 +82,8 @@ ParticleEmitter {
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false
+            receiveShadows: true
+            shadowStrength: 0.75
             softnessDistance: 0.25
             startColor: [0.78, 0.74, 0.66, 0.55]
             endColor: [0.68, 0.65, 0.60, 0.0]
@@ -91,6 +93,10 @@ ParticleEmitter {
                 ColorStop { time: 1.0 linearRGB: [0.68, 0.65, 0.60] }
                 AlphaStop { time: 0.0 alpha: 0.55 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+            GpuStage {
+                useTerrainDataInterface: true
+                terrainRestitution: 0.35
             }
         }
     }

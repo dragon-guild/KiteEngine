@@ -40,8 +40,8 @@
 
 ## Wave 5 — Prewarmer, `ControlRigGym` Showcase, Soak & Closure (`M69-E0.1`..`M69-E1.2`, Phase `98.4`)
 
-- [ ] **M69-E0.1 (`C69-17`)** — Add `ShaderPrewarmer::AuditM69VFX3Shaders` covering shadowed `VFXParticleUber`, `SixPointLightmap`, `HeatDistortion`, `VFXNeighborGridCS`, `VFXFluid2DPass`, and `HeterogeneousVolumePass` across D3D12 DXIL and Vulkan SPIR-V.
-- [ ] **M69-E0.2 (`C69-18`)** — Upgrade `Samples/ControlRig` (`ControlRigGym`) cannon firing sequence with shadowed smoke, `SixPointLightmap` explosion flipbook, native `HeatDistortion` shockwave, lingering `HeterogeneousVolumePass` burning fire plume, and Terrain-DI footstep/blast dust.
+- [x] **M69-E0.1 (`C69-17`)** — Add `ShaderPrewarmer::AuditM69VFX3Shaders` covering shadowed `VFXParticleUber`, `SixPointLightmap`, `HeatDistortion`, `VFXNeighborGridCS`, `VFXFluid2DPass`, and `HeterogeneousVolumePass` across D3D12 DXIL and Vulkan SPIR-V.
+- [x] **M69-E0.2 (`C69-18`)** — Upgrade `Samples/ControlRig` (`ControlRigGym`) cannon firing sequence with shadowed smoke, `SixPointLightmap` explosion flipbook, native `HeatDistortion` shockwave, lingering `HeterogeneousVolumePass` burning fire plume, and Terrain-DI footstep/blast dust.
 - [ ] **M69-E1.1 (`C69-19`)** — Run full D3D12/Vulkan parity (`PSNR >= 40 dB`), `1,000`-frame combined VFX 3.0 VRAM/heap soak (`0 B` steady-state leak, `0` `[NRI Error]`), and `verify_runtime_export.py` Strict VFS Shipping export qualification.
 - [ ] **M69-E1.2 (`C69-20`)** — Verify `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), and publish `docs/reviews/M69_VFX_3_0_SCORECARD.md` and `docs/reviews/M69_CLOSURE_REPORT.md`.
 

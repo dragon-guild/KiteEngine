@@ -214,6 +214,17 @@ namespace {
             ok &= CompileCheck("HeterogeneousVolumeRaymarch.hlsl", "CSVolumeComposite", fmt);
         }
         std::cout << "[Metric] Compiled HeterogeneousVolumeRaymarch.hlsl (DXIL+SPIR-V) cleanly\n" << std::flush;
+
+        // 6. ShaderPrewarmer M69 VFX 3.0 full audit across DXIL + SPIR-V
+        std::vector<M37ShaderAuditIssue> auditIssues;
+        const bool auditOk = ShaderPrewarmer::AuditM69VFX3Shaders(
+            std::filesystem::path(KITE_SOURCE_DIR) / "Engine" / "Resources" / "Shaders", auditIssues);
+        for (const auto& issue : auditIssues) {
+            std::cerr << "[FAIL] AuditM69VFX3Shaders [" << issue.ReasonCode << "] "
+                      << issue.Filename << "::" << issue.EntryPoint << ": " << issue.Message << "\n" << std::flush;
+        }
+        ok &= Assert(auditOk && auditIssues.empty(), "ShaderPrewarmer::AuditM69VFX3Shaders must pass with 0 issues");
+        std::cout << "[Metric] ShaderPrewarmer::AuditM69VFX3Shaders PASSED (0 issues, 14 entry points x DXIL+SPIR-V)\n" << std::flush;
         return ok;
     }
 

@@ -243,6 +243,9 @@ ParticleEmitter {
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false
+            receiveShadows: true
+            shadowStrength: 0.85
+            volumetricSoftness: 0.75
             softnessDistance: 0.25
             startColor: [0.22, 0.20, 0.19, 0.88]
             endColor: [0.58, 0.56, 0.54, 0.0]
@@ -330,6 +333,68 @@ ParticleEmitter {
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
+        }
+    }
+    Emitter {
+        id: "exp_shockwave_distort"
+        name: "Explosion Shockwave Distortion"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 4
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_smoke_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        Config {
+            name: "Explosion Shockwave Distortion"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: false
+            moduleColor: false
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: false
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 6
+            emissionRate: 0
+            duration: 0.65
+            looping: false
+            playOnAwake: true
+            burstCount: 0
+            burstInterval: 0
+            Burst {
+                time: 0.0
+                minCount: 3
+                maxCount: 3
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
+            lifetime: [0.28, 0.45]
+            speed: [0.0, 0.3]
+            shape: "Point"
+            startSize: [2.0, 2.6]
+            endSize: [9.5, 12.0]
+            startRotation: [0, 6.28318]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            blendMode: "Alpha"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            receiveShadows: false
+            heatDistortionEnabled: true
+            distortionStrength: 0.06
+            softnessDistance: 0.35
         }
     }
 }

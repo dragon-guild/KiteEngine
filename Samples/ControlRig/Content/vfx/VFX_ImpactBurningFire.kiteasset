@@ -93,6 +93,17 @@ ParticleEmitter {
                 AlphaStop { time: 0.65 alpha: 0.65 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
+            VolumeSequence {
+                enabled: true
+                volumePath: "vfx/VOL_ImpactFirePlume.kitevol"
+                playbackRate: 1.0
+                looping: true
+                densityScale: 1.8
+                blackbodyTemperatureScale: 3400
+                blackbodyIntensity: 2.8
+                shadowStrength: 0.85
+                useFroxelFog: true
+            }
         }
     }
     Emitter {
@@ -166,6 +177,9 @@ ParticleEmitter {
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false
+            receiveShadows: true
+            shadowStrength: 0.85
+            volumetricSoftness: 0.85
             softnessDistance: 0.25
             startColor: [0.20, 0.19, 0.18, 0.78]
             endColor: [0.52, 0.50, 0.48, 0.0]

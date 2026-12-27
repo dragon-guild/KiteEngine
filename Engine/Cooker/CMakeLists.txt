@@ -65,6 +65,7 @@ add_library(KiteCookerLib STATIC
     src/ShaderPrewarmer_MaterialDomains.cpp
     src/ShaderPrewarmer_RayTracing.cpp
     src/ShaderPrewarmer_Terrain.cpp
+    src/ShaderPrewarmer_VFX.cpp
     src/ShaderPrewarmer_Water.cpp
     src/SplineCooker.cpp
     src/TerrainCooker.cpp
