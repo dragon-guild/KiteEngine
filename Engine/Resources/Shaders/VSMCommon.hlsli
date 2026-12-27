@@ -289,6 +289,10 @@ bool KiteVSMSampleViewDesc(VSMViewDesc view,
     }
 
     float NdotL = saturate(dot(N, L));
+    if (NdotL <= 1e-4) {
+        outVisibility = 0.0;
+        return true;
+    }
     float texelWorld = max(view.ProjectionParams.x, 1e-4);
     float normalScale = max(view.ProjectionParams.w, 1.0);
     float normalOffsetDist = texelWorld * max(u_VSMBiasParams.z * 20.0, 0.35) * normalScale * (1.0 - NdotL);
@@ -321,14 +325,14 @@ bool KiteVSMSampleViewDesc(VSMViewDesc view,
 
     [branch]
     if (filterMode == 2u) {
-        // PCSS: 8-tap blocker search + dynamic penumbra 12-tap Vogel PCF
+        // PCSS: 4-tap blocker search + umbra early-out + dynamic penumbra 8-tap Vogel PCF
         float searchRadiusUV = max(u_VSMBiasParams.w, 1.5) * 2.5 * invVirtualDim;
         float blockerSum = 0.0;
         uint blockerCount = 0u;
         uint mappedSearch = 0u;
         [loop]
-        for (uint b = 0u; b < 8u; ++b) {
-            float2 offUV = KiteVSMVogelDiskSample(b, 8u, ign) * searchRadiusUV;
+        for (uint b = 0u; b < 4u; ++b) {
+            float2 offUV = KiteVSMVogelDiskSample(b, 4u, ign) * searchRadiusUV;
             float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
             float storedDepth;
             if (KiteVSMLookupDepthFast(view, centerUV + offUV, centerPage, centerTileOrigin, storedDepth)) {
@@ -349,12 +353,20 @@ bool KiteVSMSampleViewDesc(VSMViewDesc view,
         float avgBlocker = blockerSum / float(blockerCount);
         float angScale = clamp(max(u_VSMSoftShadowParams.x, 0.001) / 0.00462512, 0.25, 16.0);
         float penumbraNorm = saturate((receiverDepth - avgBlocker) * max(2.0 * angScale, 1.0));
+        if (blockerCount == mappedSearch && mappedSearch == 4u && penumbraNorm < 0.25) {
+            float centerDepth;
+            if (KiteVSMLookupDepthFast(view, centerUV, centerPage, centerTileOrigin, centerDepth) &&
+                centerDepth < (receiverDepth - baseBias)) {
+                outVisibility = 0.0;
+                return true;
+            }
+        }
         float pcfRadiusUV = lerp(0.5, 5.0 * clamp(angScale, 0.5, 4.0), penumbraNorm) * max(u_VSMBiasParams.w, 1.0) * invVirtualDim;
         float visSum = 0.0;
         uint mappedTaps = 0u;
         [loop]
-        for (uint s = 0u; s < 12u; ++s) {
-            float2 offUV = KiteVSMVogelDiskSample(s, 12u, ign + 0.7854) * pcfRadiusUV;
+        for (uint s = 0u; s < 8u; ++s) {
+            float2 offUV = KiteVSMVogelDiskSample(s, 8u, ign + 0.7854) * pcfRadiusUV;
             float rpdb = clamp(dot(rpdbSlope, offUV), -0.02, 0.02);
             float storedDepth;
             if (KiteVSMLookupDepthFast(view, centerUV + offUV, centerPage, centerTileOrigin, storedDepth)) {
@@ -466,6 +478,10 @@ bool KiteVSMSampleLocalView(uint viewIndex,
     }
 
     float NdotL = saturate(dot(N, L));
+    if (NdotL <= 1e-4) {
+        outVisibility = 0.0;
+        return true;
+    }
     float texelWorld = max(view.ProjectionParams.x, 1e-4);
     float normalScale = max(view.ProjectionParams.w, 1.0);
     float normalOffsetDist = texelWorld * max(u_VSMBiasParams.z * 20.0, 0.35) * normalScale * (1.0 - NdotL);
@@ -654,6 +670,10 @@ bool KiteVSMSampleAreaView(uint viewIndex,
     }
 
     float NdotL = saturate(dot(N, L));
+    if (NdotL <= 1e-4) {
+        outVisibility = 0.0;
+        return true;
+    }
     float texelWorld = max(view.ProjectionParams.x, 1e-4);
     float normalScale = max(view.ProjectionParams.w, 1.0);
     float normalOffsetDist = texelWorld * max(u_VSMBiasParams.z * 20.0, 0.35) * normalScale * (1.0 - NdotL);
