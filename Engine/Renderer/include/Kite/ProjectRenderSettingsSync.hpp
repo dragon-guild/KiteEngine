@@ -109,6 +109,7 @@ namespace Kite::RenderSettingsSync {
         cfg.VSMDirectionalClipmapCount = std::clamp(cfg.VSMDirectionalClipmapCount, 1, 6);
         cfg.VSMPhysicalPoolBudgetMB = std::clamp(cfg.VSMPhysicalPoolBudgetMB, 16, 256);
         cfg.VSMLocalLightMaxResolution = std::clamp(cfg.VSMLocalLightMaxResolution, 512, static_cast<int>(kVSMLocalMaxVirtualDim));
+        cfg.SkeletalDeformedArenaBudgetMB = std::clamp(cfg.SkeletalDeformedArenaBudgetMB, 16, 512);
         cfg.RTQualityPreset = std::clamp(cfg.RTQualityPreset, 0, 4);
         cfg.SSRBackend = std::clamp(cfg.SSRBackend, 0, 1);
         cfg.RTShadowSamplesPerPixel = std::clamp(cfg.RTShadowSamplesPerPixel, 1, 8);
@@ -220,6 +221,7 @@ namespace Kite::RenderSettingsSync {
         dst.VSMDirectionalClipmapCount = static_cast<uint32_t>(clamped.VSMDirectionalClipmapCount);
         dst.VSMPhysicalPoolBudgetMB = static_cast<uint32_t>(clamped.VSMPhysicalPoolBudgetMB);
         dst.VSMLocalLightMaxResolution = static_cast<uint32_t>(clamped.VSMLocalLightMaxResolution);
+        dst.SkeletalDeformedArenaBudgetMB = static_cast<uint32_t>(clamped.SkeletalDeformedArenaBudgetMB);
         dst.EnableClusteredLighting = clamped.EnableClusteredLighting;
         dst.EnableBindlessMaterials = clamped.EnableBindlessMaterials;
         dst.EnableDecals = clamped.EnableDecals;

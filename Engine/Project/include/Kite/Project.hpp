@@ -114,6 +114,7 @@ namespace Kite {
         int VSMDirectionalClipmapCount = 4;
         int VSMPhysicalPoolBudgetMB = 64;
         int VSMLocalLightMaxResolution = 4096;
+        int SkeletalDeformedArenaBudgetMB = 32;
         bool EnableClusteredLighting = true;
         bool EnableBindlessMaterials = true;
         bool EnableDecals = true;

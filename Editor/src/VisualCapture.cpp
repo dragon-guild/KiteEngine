@@ -517,7 +517,7 @@ public:
                           diag.MultiQueueTelemetry.AsyncComputeBatchCount,
                           diag.MultiQueueTelemetry.CrossQueueFenceWaits,
                           diag.Passes.size(), diag.DrawCalls);
-                KITE_INFO("PERF_ROUTE geom={0} ({1}) shadow={2} ({3}) vsmActive={4} vsmAlloc={5}/{6} vsmOverflow={7} vsmDirty={8} vsmPoolMB={9:.1f}/{10:.1f} fallbacks={11} firstFallback='{12}'",
+                KITE_INFO("PERF_ROUTE geom={0} ({1}) shadow={2} ({3}) vsmActive={4} vsmAlloc={5}/{6} vsmOverflow={7} vsmDirty={8} vsmPoolMB={9:.1f}/{10:.1f} skelNanite={11} skelSkins={12} skelFb={13} skelArenaMB={14:.1f}/{15:.1f} fallbacks={16} firstFallback='{17}'",
                           diag.EffectiveRoute.EffectiveGeometryRoute,
                           diag.EffectiveRoute.GeometryReason,
                           diag.EffectiveRoute.EffectiveShadowRoute,
@@ -529,6 +529,11 @@ public:
                           diag.VSMTelemetry.DirtyPagesInvalidated,
                           static_cast<double>(diag.VSMTelemetry.PhysicalPoolBytes) / (1024.0 * 1024.0),
                           static_cast<double>(diag.VSMTelemetry.PhysicalPoolBudgetBytes) / (1024.0 * 1024.0),
+                          diag.SkeletalNaniteTelemetry.Active ? 1 : 0,
+                          diag.SkeletalNaniteTelemetry.ActiveSkinCount,
+                          diag.SkeletalNaniteTelemetry.FallbackToSpace6Count,
+                          static_cast<double>(diag.SkeletalNaniteTelemetry.DeformedArenaUsedBytes) / (1024.0 * 1024.0),
+                          static_cast<double>(diag.SkeletalNaniteTelemetry.DeformedArenaBudgetBytes) / (1024.0 * 1024.0),
                           diag.Fallbacks.size(),
                           diag.Fallbacks.empty() ? "" : diag.Fallbacks.front());
                 for (const auto& p : diag.Passes) {

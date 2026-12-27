@@ -735,6 +735,16 @@ Kite::ProjectRenderSettings EditorLayer::BuildEditorProjectRenderSettings() cons
     ps.VSMDirectionalClipmapCount = m_VSMDirectionalClipmapCount;
     ps.VSMPhysicalPoolBudgetMB = m_VSMPhysicalPoolBudgetMB;
     ps.VSMLocalLightMaxResolution = m_VSMLocalLightMaxResolution;
+    if (const auto activeProj = Kite::Project::GetActive()) {
+        const auto& projCfg = activeProj->GetConfig();
+        const Kite::ProjectCookProfileConfig* cookProf = projCfg.FindCookProfile("Development");
+        if (!cookProf && !projCfg.DefaultCookProfile.empty()) {
+            cookProf = projCfg.FindCookProfile(projCfg.DefaultCookProfile);
+        }
+        if (cookProf) {
+            ps.SkeletalDeformedArenaBudgetMB = static_cast<int>(cookProf->SkeletalDeformedArenaBudgetMB);
+        }
+    }
     ps.EnableClusteredLighting = m_EnableClusteredLighting;
     ps.EnableBindlessMaterials = m_EnableBindlessMaterials;
     ps.EnableDecals = m_EnableDecals;

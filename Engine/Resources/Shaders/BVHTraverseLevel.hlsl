@@ -362,6 +362,17 @@ void EmitSelectedClusterVPAG(
                   (qKind == KITE_CLUSTER_QUEUE_PROGRAMMABLE);
     bool stdSW = !isTessellated && (forceVPAGSW || (queueRouteOn && qKind == KITE_CLUSTER_QUEUE_SW));
 
+    uint scOverrideFlags = 0u;
+    if ((inp.Reserved0 & KITE_DAG_INPUT_HAS_BUCKET_OVERRIDE) != 0u) {
+        uint ovCull = (inp.Reserved0 >> KITE_DAG_INPUT_CULLMODE_SHIFT) & 3u;
+        uint ovBucket = (inp.Reserved0 >> KITE_DAG_INPUT_BUCKET_SHIFT) & 0xFFu;
+        scOverrideFlags = KITE_SELECTED_CLUSTER_HAS_BUCKET_OVERRIDE |
+            (((inp.Reserved0 & KITE_DAG_INPUT_TWOSIDED_OVERRIDE) != 0u) ? KITE_SELECTED_CLUSTER_TWOSIDED_OVERRIDE : 0u) |
+            (((inp.Reserved0 & KITE_DAG_INPUT_CUTOUT_OVERRIDE) != 0u) ? KITE_SELECTED_CLUSTER_CUTOUT_OVERRIDE : 0u) |
+            (ovCull << KITE_SELECTED_CLUSTER_CULLMODE_SHIFT) |
+            (ovBucket << KITE_SELECTED_CLUSTER_BUCKET_SHIFT);
+    }
+
     GPUSelectedCluster sc;
     sc.InstanceIndex = inp.InstanceIndex;
     sc.ClusterIndex = clusterIdx;
@@ -374,7 +385,8 @@ void EmitSelectedClusterVPAG(
         (isTessellated ? KITE_SELECTED_CLUSTER_TESSELLATED : 0u) |
         (isDeformed ? KITE_SELECTED_CLUSTER_DEFORMED_ARENA : 0u) |
         (useVPAG ? KITE_SELECTED_CLUSTER_VPAG_PAGE_POOL : 0u) |
-        (vpagCoarserFallback ? KITE_SELECTED_CLUSTER_COARSER_CUT : 0u));
+        (vpagCoarserFallback ? KITE_SELECTED_CLUSTER_COARSER_CUT : 0u) |
+        scOverrideFlags);
     sc.GeometryGeneration = gen;
     g_OutSelectedClusters[slot] = sc;
 
@@ -551,8 +563,10 @@ void CSSeedRootQueue(uint3 tid : SV_DispatchThreadID) {
 
     uint totalTris = sl.y / 3u;
     bool enableProgSW = (cut.FlagsAndArena.x & KITE_DAG_CUT_FLAG_ENABLE_PROG_SW) != 0u;
-    bool isCutout = ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_CUTOUT) != 0u) ||
-                    ((inp.MaterialFlags & KITE_VIS_MATERIAL_FLAG_CUTOUT) != 0u);
+    bool isCutout = filterSubmesh
+        ? ((inp.MaterialFlags & KITE_VIS_MATERIAL_FLAG_CUTOUT) != 0u)
+        : (((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_CUTOUT) != 0u) ||
+           ((inp.MaterialFlags & KITE_VIS_MATERIAL_FLAG_CUTOUT) != 0u));
     bool isGraphOrCustomWPO = ((inp.MaterialFlags & 2u) != 0u) ||
                               ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_HAS_WPO) != 0u);
     uint discreteQueueKind = KITE_CLUSTER_QUEUE_HW;
@@ -954,7 +968,14 @@ void ProcessLeafCluster(
     if (!KiteBVHFrustumTestLocalAABB(cut, inst, sMin, sMax)) {
         return;
     }
-    if (enableNormalCone && KiteIsDAGNodeConeCulled(node, inst, cut)) {
+    bool skipLeafConeCull = false;
+    if ((inp.Reserved0 & KITE_DAG_INPUT_HAS_BUCKET_OVERRIDE) != 0u) {
+        uint ovCull = (inp.Reserved0 >> KITE_DAG_INPUT_CULLMODE_SHIFT) & 3u;
+        if ((inp.Reserved0 & KITE_DAG_INPUT_TWOSIDED_OVERRIDE) != 0u || ovCull != 0u) {
+            skipLeafConeCull = true;
+        }
+    }
+    if (enableNormalCone && !skipLeafConeCull && KiteIsDAGNodeConeCulled(node, inst, cut)) {
         InterlockedAdd(g_OutIndirectCounts[13], 1u);
         return;
     }
@@ -1028,7 +1049,14 @@ void CSBVHTraverseLevel(uint3 tid : SV_DispatchThreadID) {
                 float3 sMin = node.SelfSphere.xyz - float3(node.SelfSphere.w, node.SelfSphere.w, node.SelfSphere.w);
                 float3 sMax = node.SelfSphere.xyz + float3(node.SelfSphere.w, node.SelfSphere.w, node.SelfSphere.w);
                 if (KiteBVHFrustumTestLocalAABB(cut, inst, sMin, sMax)) {
-                    if (enableNormalCone && KiteIsDAGNodeConeCulled(node, inst, cut)) {
+                    bool skipLeafConeCull = false;
+                    if ((inp.Reserved0 & KITE_DAG_INPUT_HAS_BUCKET_OVERRIDE) != 0u) {
+                        uint ovCull = (inp.Reserved0 >> KITE_DAG_INPUT_CULLMODE_SHIFT) & 3u;
+                        if ((inp.Reserved0 & KITE_DAG_INPUT_TWOSIDED_OVERRIDE) != 0u || ovCull != 0u) {
+                            skipLeafConeCull = true;
+                        }
+                    }
+                    if (enableNormalCone && !skipLeafConeCull && KiteIsDAGNodeConeCulled(node, inst, cut)) {
                         InterlockedAdd(g_OutIndirectCounts[13], 1u);
                         continue;
                     }

@@ -279,7 +279,9 @@ void CSVisBufferSWRasterProgrammable(uint3 gid : SV_GroupID, uint gtid : SV_Grou
     const bool isVPAG = ((sc.Flags & KITE_SELECTED_CLUSTER_VPAG_PAGE_POOL) != 0u) && !isDeformed;
     const bool useQuantizedCDAG = ((sc.Flags & KITE_SELECTED_CLUSTER_QUANTIZED_CDAG) != 0u) && !isDeformed && !isVPAG;
     const bool cutoutAlphaActive =
-        ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_CUTOUT) != 0u) ||
+        ((sc.Flags & KITE_SELECTED_CLUSTER_HAS_BUCKET_OVERRIDE) != 0u
+            ? ((sc.Flags & KITE_SELECTED_CLUSTER_CUTOUT_OVERRIDE) != 0u)
+            : ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_CUTOUT) != 0u)) ||
         ((gs_MatTexFlags & KITE_VIS_MATERIAL_FLAG_CUTOUT) != 0u);
 
     uint triCount = 0u;
@@ -407,10 +409,21 @@ void CSVisBufferSWRasterProgrammable(uint3 gid : SV_GroupID, uint gtid : SV_Grou
     }
     else
     {
-        cullMode = (inst.MaterialAndFlags.y >> 24u) & 0xFFu;
-        if ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_TWO_SIDED) != 0u)
+        if ((sc.Flags & KITE_SELECTED_CLUSTER_HAS_BUCKET_OVERRIDE) != 0u)
         {
-            cullMode = 2u;
+            cullMode = (sc.Flags >> KITE_SELECTED_CLUSTER_CULLMODE_SHIFT) & 3u;
+            if ((sc.Flags & KITE_SELECTED_CLUSTER_TWOSIDED_OVERRIDE) != 0u)
+            {
+                cullMode = 2u;
+            }
+        }
+        else
+        {
+            cullMode = (inst.MaterialAndFlags.y >> 24u) & 0xFFu;
+            if ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_TWO_SIDED) != 0u)
+            {
+                cullMode = 2u;
+            }
         }
         const float det3 = dot(cross(inst.WorldCol0.xyz, inst.WorldCol1.xyz), inst.WorldCol2.xyz);
         reverseWinding = (det3 < 0.0f);

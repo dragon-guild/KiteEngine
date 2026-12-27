@@ -72,6 +72,18 @@
 #define KITE_SELECTED_CLUSTER_SW_PROG        64u
 #define KITE_SELECTED_CLUSTER_TESSELLATED    128u
 
+#define KITE_DAG_INPUT_HAS_BUCKET_OVERRIDE   (1u << 17u)
+#define KITE_DAG_INPUT_TWOSIDED_OVERRIDE     (1u << 18u)
+#define KITE_DAG_INPUT_CUTOUT_OVERRIDE       (1u << 19u)
+#define KITE_DAG_INPUT_CULLMODE_SHIFT        20u
+#define KITE_DAG_INPUT_BUCKET_SHIFT          22u
+
+#define KITE_SELECTED_CLUSTER_HAS_BUCKET_OVERRIDE (1u << 16u)
+#define KITE_SELECTED_CLUSTER_TWOSIDED_OVERRIDE   (1u << 17u)
+#define KITE_SELECTED_CLUSTER_CUTOUT_OVERRIDE     (1u << 18u)
+#define KITE_SELECTED_CLUSTER_CULLMODE_SHIFT      20u
+#define KITE_SELECTED_CLUSTER_BUCKET_SHIFT        24u
+
 #include "VirtualGeometryQuantizedDecode.hlsli"
 
 struct GPUClusterDAGHeader {
@@ -548,8 +560,11 @@ inline bool KiteClusterWithinTessellationRange(GPUClusterDAGNode node, GPUInstan
 
 inline uint KiteClassifyClusterQueue(GPUClusterDAGNode node, GPUInstanceData inst, DAGInstanceInput inp, DAGCutConstants cut) {
     bool enableProgSW = (cut.FlagsAndArena.x & KITE_DAG_CUT_FLAG_ENABLE_PROG_SW) != 0u;
-    bool isCutout = ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_CUTOUT) != 0u) ||
-                    ((inp.MaterialFlags & KITE_VIS_MATERIAL_FLAG_CUTOUT) != 0u);
+    bool filterSubmesh = (inp.Reserved1 & 0x80000000u) != 0u;
+    bool isCutout = filterSubmesh
+        ? ((inp.MaterialFlags & KITE_VIS_MATERIAL_FLAG_CUTOUT) != 0u)
+        : (((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_CUTOUT) != 0u) ||
+           ((inp.MaterialFlags & KITE_VIS_MATERIAL_FLAG_CUTOUT) != 0u));
     bool isGraphOrCustomWPO = ((inp.MaterialFlags & 2u) != 0u) ||
                               ((inst.MaterialAndFlags.z & KITE_GPU_INSTANCE_FLAG_HAS_WPO) != 0u);
     if (!enableProgSW) {

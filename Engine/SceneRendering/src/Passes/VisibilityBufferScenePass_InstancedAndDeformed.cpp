@@ -101,7 +101,9 @@ namespace Kite::Passes {
             if (skin.SubmeshMaterials.empty()) {
                 if (const auto r = configureDeformedMat(RenderMaterialData{}); !r) return r;
             } else {
-                if (const auto r = configureDeformedMat(skin.SubmeshMaterials[0]); !r) return r;
+                for (const auto& subMat : skin.SubmeshMaterials) {
+                    if (const auto r = configureDeformedMat(subMat); !r) return r;
+                }
             }
         }
 

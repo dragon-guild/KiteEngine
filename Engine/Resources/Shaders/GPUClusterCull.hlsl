@@ -353,6 +353,20 @@ void ClusterEvalBlockScanCS(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV
 
         if (!earlySkipDAG) {
             GPUInstanceData inst = g_Instances[instIdx];
+            if (dagMode && (dagSC.Flags & KITE_SELECTED_CLUSTER_HAS_BUCKET_OVERRIDE) != 0u) {
+                uint ovCull = (dagSC.Flags >> KITE_SELECTED_CLUSTER_CULLMODE_SHIFT) & 3u;
+                uint ovBucket = (dagSC.Flags >> KITE_SELECTED_CLUSTER_BUCKET_SHIFT) & 0xFFu;
+                inst.MaterialAndFlags.y = (inst.MaterialAndFlags.y & 0x00FFFFFFu) | (ovCull << 24u);
+                inst.MaterialAndFlags.w = ovBucket;
+                uint clearMask = KITE_GPU_INSTANCE_FLAG_TWO_SIDED | KITE_GPU_INSTANCE_FLAG_CUTOUT;
+                inst.MaterialAndFlags.z &= ~clearMask;
+                if ((dagSC.Flags & KITE_SELECTED_CLUSTER_TWOSIDED_OVERRIDE) != 0u) {
+                    inst.MaterialAndFlags.z |= KITE_GPU_INSTANCE_FLAG_TWO_SIDED;
+                }
+                if ((dagSC.Flags & KITE_SELECTED_CLUSTER_CUTOUT_OVERRIDE) != 0u) {
+                    inst.MaterialAndFlags.z |= KITE_GPU_INSTANCE_FLAG_CUTOUT;
+                }
+            }
             uint flags = inst.MaterialAndFlags.z;
             uint bucket = inst.MaterialAndFlags.w;
 

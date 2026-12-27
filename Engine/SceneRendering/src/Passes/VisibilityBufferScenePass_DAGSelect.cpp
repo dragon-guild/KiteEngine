@@ -712,19 +712,44 @@ namespace Kite::Passes {
                 dagMatFlags |= kVisMaterialFlagDeformedArena;
             }
 
+            const uint32_t itemBucket = (wpoSlot != UINT32_MAX) ? (kGPUPipelineBucketWPOBase + wpoSlot) : cullIdx;
+            uint32_t filterSlot = item.SubmeshIndex;
+            if (isDeformedSkin && context.World && item.SkinIndex < context.World->Skins.size()) {
+                const auto& skin = context.World->Skins[item.SkinIndex];
+                if (skin.NativeView && item.SubmeshIndex < skin.NativeView->GetSubmeshes().size()) {
+                    filterSlot = skin.NativeView->GetSubmeshes()[item.SubmeshIndex].MaterialSlotIndex;
+                }
+            }
+            const bool isMultiSub = (isMultiSubmeshInstance[instIdx] != 0u);
+            uint32_t reserved0 = 0x80000000u | (item.LODIndex & 0xFFu);
+            if (isMultiSub) {
+                constexpr uint32_t kDAGInputHasBucketOverride = (1u << 17u);
+                constexpr uint32_t kDAGInputTwoSidedOverride  = (1u << 18u);
+                constexpr uint32_t kDAGInputCutoutOverride    = (1u << 19u);
+                constexpr uint32_t kDAGInputCullModeShift     = 20u;
+                constexpr uint32_t kDAGInputBucketShift       = 22u;
+                const uint32_t cullCode = (item.CullMode == CullMode::Front) ? 1u
+                    : (item.CullMode == CullMode::None) ? 2u : 0u;
+                reserved0 |= kDAGInputHasBucketOverride |
+                    ((item.CullMode == CullMode::None) ? kDAGInputTwoSidedOverride : 0u) |
+                    ((item.SurfaceType == SurfaceType::Cutout) ? kDAGInputCutoutOverride : 0u) |
+                    ((cullCode & 3u) << kDAGInputCullModeShift) |
+                    ((itemBucket & 0xFFu) << kDAGInputBucketShift);
+            }
+
             DAGInstanceInput dagIn{};
             dagIn.InstanceIndex = instIdx;
             dagIn.MaterialIndex = matHandle.Index;
             dagIn.MaterialFlags = dagMatFlags;
             dagIn.PartitionBase = 1u + static_cast<uint32_t>(dagInputs.size());
-            dagIn.Reserved0 = 0x80000000u | (item.LODIndex & 0xFFu);
-            dagIn.Reserved1 = (isMultiSubmeshInstance[instIdx] != 0u)
-                ? (0x80000000u | (item.SubmeshIndex & 0x7FFFFFFFu))
+            dagIn.Reserved0 = reserved0;
+            dagIn.Reserved1 = isMultiSub
+                ? (0x80000000u | (filterSlot & 0x7FFFFFFFu))
                 : 0u;
             dagInputs.push_back(dagIn);
-            if (instIdx < bucketPatches.size()) {
+            if (instIdx < bucketPatches.size() && (!isMultiSub || bucketPatches[instIdx].Valid == 0u)) {
                 bucketPatches[instIdx] = {
-                    (wpoSlot != UINT32_MAX) ? (kGPUPipelineBucketWPOBase + wpoSlot) : cullIdx,
+                    itemBucket,
                     static_cast<uint8_t>(item.CullMode == CullMode::None ? 1u : 0u),
                     1u,
                     static_cast<uint8_t>(item.SurfaceType == SurfaceType::Cutout ? 1u : 0u),
