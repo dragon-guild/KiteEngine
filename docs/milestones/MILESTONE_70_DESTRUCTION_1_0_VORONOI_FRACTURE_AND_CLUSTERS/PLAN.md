@@ -19,10 +19,10 @@
 
 ## Wave 2 — `DestructibleComponent`, Lazy Swap & Connectivity BFS (`M70-B0.1`..`M70-B1.2`, Phase `99.1`)
 
-- [ ] **M70-B0.1 (`C70-05`)** — Add M25-reflected `DestructibleComponent` and `SceneDestructionSystem` ([`Scene.cpp`](../../../Engine/Scene/src/Scene.cpp) & [`ScenePhysicsBridge.cpp`](../../../Engine/Scene/src/ScenePhysicsBridge.cpp)) implementing `ApplyPointDamage`, `ApplyRadialDamage`, and lazy intact-to-fractured swap (`0` overhead while undamaged).
-- [ ] **M70-B0.2 (`C70-06`)** — Implement zero-alloc (`TrackedTempAllocator`) edge-strain accumulation and `Anchor`-seeded **Connectivity BFS**: grounded reachable pieces remain `Static` to punch real through-holes while unsupported regions detach.
-- [ ] **M70-B1.1 (`C70-07`)** — Detach floating islands as **`1–3` dynamic `CompoundCollider3D` clusters** inheriting blast impulses; add secondary high-impulse contact sub-fracture splitting `L1` clusters into `L2` debris chunks.
-- [ ] **M70-B1.2 (`C70-08`)** — Add `KiteM70ClusterGraphTests` (`-L cpu -j 8`) verifying zero undamaged overhead, real through-hole static retention, floating-island detachment, secondary impact sub-fracture, instant `ResetDestructible`, and `0` steady-state heap allocations.
+- [x] **M70-B0.1 (`C70-05`)** — Add M25-reflected `DestructibleComponent` and `SceneDestructionSystem` ([`Scene.cpp`](../../../Engine/Scene/src/Scene.cpp) & [`ScenePhysicsBridge.cpp`](../../../Engine/Scene/src/ScenePhysicsBridge.cpp)) implementing `ApplyPointDamage`, `ApplyRadialDamage`, and lazy intact-to-fractured swap (`0` overhead while undamaged).
+- [x] **M70-B0.2 (`C70-06`)** — Implement zero-alloc (`TrackedTempAllocator`) edge-strain accumulation and `Anchor`-seeded **Connectivity BFS**: grounded reachable pieces remain `Static` to punch real through-holes while unsupported regions detach.
+- [x] **M70-B1.1 (`C70-07`)** — Detach floating islands as **`1–3` dynamic `CompoundCollider3D` clusters** inheriting blast impulses; add secondary high-impulse contact sub-fracture splitting `L1` clusters into `L2` debris chunks.
+- [x] **M70-B1.2 (`C70-08`)** — Add `KiteM70ClusterGraphTests` (`-L cpu -j 8`) verifying zero undamaged overhead, real through-hole static retention, floating-island detachment, secondary impact sub-fracture, instant `ResetDestructible`, and `0` steady-state heap allocations.
 
 ## Wave 3 — Bounded Jolt `DEBRIS` Pool, Batched Rendering & Couplings (`M70-C0.1`..`M70-C1.2`, Phase `99.2`)
 

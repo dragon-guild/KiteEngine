@@ -997,6 +997,28 @@ add_test(
 )
 set_tests_properties(KiteM70FractureCodecTests PROPERTIES LABELS "cpu;destruction;m70" TIMEOUT 120)
 
+add_executable(KiteM70ClusterGraphTests
+    src/Test_M70ClusterGraph.cpp
+)
+target_link_libraries(KiteM70ClusterGraphTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM70ClusterGraphTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM70ClusterGraphTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM70ClusterGraphTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM70ClusterGraphTests
+    COMMAND KiteM70ClusterGraphTests
+)
+set_tests_properties(KiteM70ClusterGraphTests PROPERTIES LABELS "cpu;destruction;m70" TIMEOUT 120)
+
 add_executable(KiteM28ContractAndPolicyTests
     src/Test_M28ContractAndPolicy.cpp
 )
