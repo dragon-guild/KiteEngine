@@ -138,6 +138,7 @@ namespace Kite::Passes {
         bool PreserveDepth = false;
         bool LinearHDROutput = false;
         bool ResolveInPlace = false;
+        bool WriteReceiverSurface = false;
         bool RunStage1Extract = false;
         RenderGraph::Resource Stage1GeomNormalRes = UINT32_MAX;
         RenderGraph::Resource Stage1LayerMaskRes = UINT32_MAX;

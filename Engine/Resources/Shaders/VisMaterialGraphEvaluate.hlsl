@@ -107,6 +107,8 @@ RWStructuredBuffer<uint> out_WaveTelemetry     : register(u10, space2);
 #define KITE_VIS_RESOLVE_FLAG_DEPTH_OWNER_CHECK        1u
 #define KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_OUTPUTS   2u
 #define KITE_VIS_RESOLVE_FLAG_HAS_PREV_CORRESPONDENCE  4u
+#define KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_SURFACE   128u
+#define KITE_VIS_RESOLVE_FLAG_APPLY_DECAL_DBUFFER      256u
 #define KITE_VIS_MAT_FLAG_TWO_SIDED                    4u
 
 struct VisDrawRecord {
@@ -445,15 +447,17 @@ bool ComputeHomogeneousBarycentrics(
     return all(isfinite(lambda)) && all(isfinite(dLambdaDX)) && all(isfinite(dLambdaDY)) && isfinite(depthZO);
 }
 
-void WriteEmptyOrSkippedPixel(int2 px, bool writeReceivers) {
+void WriteEmptyOrSkippedPixel(int2 px, bool writeReceivers, bool writeReceiverSurface) {
     out_GBuffer0[px] = float4(0.0, 0.0, 0.0, 0.0);
     out_GBuffer1[px] = float4(0.0, 0.0, 0.5, 0.0);
     out_GBuffer2[px] = float4(0.0, 0.0, 0.0, 0.0);
     out_GBuffer3[px] = float4(0.0, 0.0, 0.0, 0.0);
     if (writeReceivers) {
         out_CorrespondenceID[px] = 0u;
-        out_ReceiverNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
-        out_ReceiverMaterial[px] = float4(0.0, 0.0, 0.0, 0.0);
+        if (writeReceiverSurface) {
+            out_ReceiverNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
+            out_ReceiverMaterial[px] = float4(0.0, 0.0, 0.0, 0.0);
+        }
         out_ReceiverMotionValidity[px] = float4(0.0, 0.0, 0.0, -2.0);
     }
 }
@@ -478,6 +482,8 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
 
     int2 px = int2(pixelCoord);
     bool writeReceivers = (u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_OUTPUTS) != 0u;
+    bool writeReceiverSurface = writeReceivers && ((u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_SURFACE) != 0u);
+    bool applyDecalDBuffer = (u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_APPLY_DECAL_DBUFFER) != 0u;
     bool depthOwnerCheck = (u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_DEPTH_OWNER_CHECK) != 0u;
 
     uint packedVisID = g_VisBuffer.Load(int3(px, 0));
@@ -611,13 +617,13 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     const bool baryOk = ComputeHomogeneousBarycentrics(c0, c1, c2, pixelCenter, float2(width, height),
                                                        lambda, dLambdaDX, dLambdaDY, visDepthZO);
     if (!baryOk && !isTessDisplaced) {
-        WriteEmptyOrSkippedPixel(px, writeReceivers);
+        WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
         return;
     }
 
     float rawSceneZ = g_SceneDepth.Load(int3(px, 0));
     if (!baryOk && rawSceneZ <= 1e-6) {
-        WriteEmptyOrSkippedPixel(px, writeReceivers);
+        WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
         return;
     }
 
@@ -646,7 +652,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
             baseOwnerDepth, ownerApproxWorld, ownerCamPos, u_ResolveViewProjection,
             graphReliefMeta, graphRelief.ReliefParams.w * 1.2);
         if (KiteBehindDepthOwner(ownerRefDepthZO, rawSceneZ, isTessDisplaced || KiteReliefUsesTerrainAtlas(graphReliefMeta))) {
-            WriteEmptyOrSkippedPixel(px, writeReceivers);
+            WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
             return;
         }
     }
@@ -859,7 +865,9 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         }
     }
     const bool keepUpwardFoliageNormal = preserveUpwardFoliageNormal || (isTwoSidedFoliage && nrmWS.y > 0.25);
-    KiteApplyDecalDBuffer(px, nrmWS, albedo, N, roughness, metallic);
+    if (applyDecalDBuffer) {
+        KiteApplyDecalDBuffer(px, nrmWS, albedo, N, roughness, metallic);
+    }
     if (keepUpwardFoliageNormal) {
         if (N.y < 0.15) {
             N = KiteSafeNormal(float3(N.x, 0.35, N.z), nrmWS);
@@ -949,13 +957,17 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     out_GBuffer0[px] = float4(saturate(albedo), ao);
     out_GBuffer1[px] = float4(KiteOctEncodeNormal(N), clamp(roughness, 0.04, 1.0), metallic);
     out_GBuffer2[px] = float4(clamp(surf.Emission, 0.0, 65000.0), KitePackGBufferShadingMeta(shadingModelID, gbufferFlags));
-    out_GBuffer3[px] = gb3;
+    if (shadingModelID != KITE_VIS_SHADING_MODEL_STANDARD_PBR) {
+        out_GBuffer3[px] = gb3;
+    }
 
     if (writeReceivers) {
-        out_ReceiverNormal[px] = float4(N, 1.0);
-        out_ReceiverMaterial[px] = float4(roughness, metallic, ao, 1.0);
+        if (writeReceiverSurface) {
+            out_ReceiverNormal[px] = float4(N, 1.0);
+            out_ReceiverMaterial[px] = float4(roughness, metallic, ao, 1.0);
+        }
 
-        uint decalCorrHash = g_DecalCorrespondenceHash.Load(int3(px, 0));
+        uint decalCorrHash = applyDecalDBuffer ? g_DecalCorrespondenceHash.Load(int3(px, 0)) : 0u;
         uint corrID = ComputeVisCorrespondenceID(inst.IdentityAndGeneration.x, rec.GeometryGeneration, u_ResolveConfigParams.w);
         if (decalCorrHash != 0u) {
             corrID ^= decalCorrHash;

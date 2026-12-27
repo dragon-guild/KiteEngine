@@ -235,6 +235,7 @@ namespace Kite {
             const uint32_t prevSlot = currSlot ^ 1u;
             auto& vb = s.visBinding;
             vb.Enabled = true; vb.ViewKey = visViewKey; vb.FrameState = &fs; vb.EffectiveRoute = &m_LastEffectiveViewRoute;
+            vb.WriteReceiverSurface = vis.UsePostOpaqueSurfaceNormal || lt.UseSSR || lt.UseRTReflections || lt.UsePlanarResolve || lt.UseSSS || lt.UseRTShadows;
             vb.VisBufferTarget = graph.Import("VisBufferTarget", viewVis->VisBuffer.GetNative());
             vb.SceneDepth = base.SceneDepth; vb.ForwardOutColor = base.ForwardOutSlot.Res;
             vb.ScratchResolveColor = graph.Import("VisScratchResolve", viewVis->ResolveColor.GetNative());

@@ -683,6 +683,13 @@ namespace Kite::Passes {
         uint32_t resolveFlags = kVisResolveFlagDepthOwnerCheck |
                                 kVisResolveFlagWriteReceiverOutputs |
                                 kVisResolveFlagHasUnjitteredMatrices;
+        if (b.WriteReceiverSurface || fs.UseSSR || fs.UsePlanarResolve || fs.UseSSS || fs.UseRTShadows ||
+            RHI::RHIDevice::Get().IsValidationEnabled()) {
+            resolveFlags |= kVisResolveFlagWriteReceiverSurface;
+        }
+        if (fs.UseDecals) {
+            resolveFlags |= kVisResolveFlagApplyDecalDBuffer;
+        }
         if (viewRes.HasPrevCorrespondence) {
             resolveFlags |= kVisResolveFlagHasPrevCorrespondence;
         }

@@ -108,6 +108,8 @@ RWStructuredBuffer<uint> out_WaveTelemetry     : register(u10, space2);
 #define KITE_VIS_RESOLVE_FLAG_DEPTH_OWNER_CHECK        1u
 #define KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_OUTPUTS   2u
 #define KITE_VIS_RESOLVE_FLAG_HAS_PREV_CORRESPONDENCE  4u
+#define KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_SURFACE   128u
+#define KITE_VIS_RESOLVE_FLAG_APPLY_DECAL_DBUFFER      256u
 
 #define KITE_VIS_MAT_FLAG_TWO_SIDED    4u
 #define KITE_VIS_MAT_FLAG_HAS_ALBEDO   8u
@@ -693,15 +695,17 @@ void EvalVisMaterialProperties(
     }
 }
 
-void WriteEmptyOrSkippedPixel(int2 px, bool writeReceivers) {
+void WriteEmptyOrSkippedPixel(int2 px, bool writeReceivers, bool writeReceiverSurface) {
     out_GBuffer0[px] = float4(0.0, 0.0, 0.0, 0.0);
     out_GBuffer1[px] = float4(0.0, 0.0, 0.5, 0.0);
     out_GBuffer2[px] = float4(0.0, 0.0, 0.0, 0.0);
     out_GBuffer3[px] = float4(0.0, 0.0, 0.0, 0.0);
     if (writeReceivers) {
         out_CorrespondenceID[px] = 0u;
-        out_ReceiverNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
-        out_ReceiverMaterial[px] = float4(0.0, 0.0, 0.0, 0.0);
+        if (writeReceiverSurface) {
+            out_ReceiverNormal[px] = float4(0.0, 0.0, 0.0, 0.0);
+            out_ReceiverMaterial[px] = float4(0.0, 0.0, 0.0, 0.0);
+        }
         out_ReceiverMotionValidity[px] = float4(0.0, 0.0, 0.0, -2.0);
     }
 }
@@ -723,6 +727,8 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     bool inBounds = (pixelCoord.x < width && pixelCoord.y < height);
     int2 px = int2(pixelCoord);
     bool writeReceivers = (u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_OUTPUTS) != 0u;
+    bool writeReceiverSurface = writeReceivers && ((u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_WRITE_RECEIVER_SURFACE) != 0u);
+    bool applyDecalDBuffer = (u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_APPLY_DECAL_DBUFFER) != 0u;
     bool depthOwnerCheck = (u_ResolveConfigParams.y & KITE_VIS_RESOLVE_FLAG_DEPTH_OWNER_CHECK) != 0u;
 
     uint packedVisID = 0u;
@@ -771,7 +777,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         return;
     }
     if (visDrawPlus1 == 0u) {
-        WriteEmptyOrSkippedPixel(px, writeReceivers);
+        WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
         return;
     }
     // Preserve GPU heightfield terrain pixels evaluated cleanly by TerrainMaterialEvaluate.
@@ -782,7 +788,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     uint drawIdx = visDrawPlus1 - 1u;
     uint primID = visPrimID;
     if (drawIdx >= u_ResolveConfigParams.x) {
-        WriteEmptyOrSkippedPixel(px, writeReceivers);
+        WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
         return;
     }
     // Preserve MaterialGraph pixels evaluated by VisMaterialGraphEvaluate_<Hash> dispatches
@@ -813,7 +819,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
             v1.Position = qv1.Position; v1.Normal = qv1.Normal; v1.Tangent = qv1.Tangent; v1.TexCoord = qv1.UV0; v1.Color = float4(1.0, 1.0, 1.0, 1.0);
             v2.Position = qv2.Position; v2.Normal = qv2.Normal; v2.Tangent = qv2.Tangent; v2.TexCoord = qv2.UV0; v2.Color = float4(1.0, 1.0, 1.0, 1.0);
         } else {
-            WriteEmptyOrSkippedPixel(px, writeReceivers);
+            WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
             return;
         }
     } else {
@@ -848,7 +854,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     }
     if (!baryOk && !isTessDisplaced) {
         if (sceneDepth <= 1e-6) {
-            WriteEmptyOrSkippedPixel(px, writeReceivers);
+            WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
             return;
         }
         lambda = float3(1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0);
@@ -857,7 +863,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         visDepthZO = sceneDepth;
     }
     if (!baryOk && isTessDisplaced && sceneDepth <= 1e-6) {
-        WriteEmptyOrSkippedPixel(px, writeReceivers);
+        WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
         return;
     }
 
@@ -908,7 +914,7 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
             baseOwnerDepth, ownerApproxWorld, ownerCamPos, u_ResolveViewProjection,
             ownerRelief.HeightMapAndMeta.z, ownerRelief.ReliefParams.w * 1.2);
         if (KiteBehindDepthOwner(ownerRefDepthZO, sceneDepth, isTessDisplaced)) {
-            WriteEmptyOrSkippedPixel(px, writeReceivers);
+            WriteEmptyOrSkippedPixel(px, writeReceivers, writeReceiverSurface);
             return;
         }
     }
@@ -1023,7 +1029,9 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
         }
     }
 
-    KiteApplyDecalDBuffer(px, nrmWS, albedo.rgb, N, roughness, metallic);
+    if (applyDecalDBuffer) {
+        KiteApplyDecalDBuffer(px, nrmWS, albedo.rgb, N, roughness, metallic);
+    }
     if (preserveUpwardFoliageNormal) {
         if (N.y < 0.15) {
             N = KiteSafeNormalizeWS(float3(N.x, 0.35, N.z), nrmWS);
@@ -1107,13 +1115,17 @@ void CSMain(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 dtid : 
     out_GBuffer0[px] = float4(saturate(albedo.rgb), saturate(ao));
     out_GBuffer1[px] = float4(KiteOctEncodeNormal(N), clamp(roughness, 0.04, 1.0), saturate(metallic));
     out_GBuffer2[px] = float4(clamp(emissive, 0.0, 65000.0), KitePackGBufferShadingMeta(shadingModelID, gbufferFlags));
-    out_GBuffer3[px] = gb3;
+    if (shadingModelID != KITE_VIS_SHADING_MODEL_STANDARD_PBR) {
+        out_GBuffer3[px] = gb3;
+    }
 
     if (writeReceivers) {
-        out_ReceiverNormal[px] = float4(N, 1.0);
-        out_ReceiverMaterial[px] = float4(roughness, metallic, ao, 1.0);
+        if (writeReceiverSurface) {
+            out_ReceiverNormal[px] = float4(N, 1.0);
+            out_ReceiverMaterial[px] = float4(roughness, metallic, ao, 1.0);
+        }
 
-        uint decalCorrHash = g_DecalCorrespondenceHash.Load(int3(px, 0));
+        uint decalCorrHash = applyDecalDBuffer ? g_DecalCorrespondenceHash.Load(int3(px, 0)) : 0u;
         uint corrID = ComputeVisCorrespondenceID(inst.IdentityAndGeneration.x, rec.GeometryGeneration, u_ResolveConfigParams.w);
         if (decalCorrHash != 0u) {
             corrID ^= decalCorrHash;
