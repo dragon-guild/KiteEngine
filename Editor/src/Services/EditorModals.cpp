@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "EditorServicePreamble.hpp"
+#include <Kite/ImGuiLayer.hpp>
 
 void EditorLayer::QueueAssetImport(const std::filesystem::path& path, int preferredKind) {
     if (path.empty()) return;
@@ -1186,6 +1187,118 @@ void EditorLayer::RenderProjectSettingsModal() {
 
     if (!modalOpen) {
         m_ShowProjectSettingsModal = false;
+    }
+}
+
+void EditorLayer::OpenExternalUrl(const char* url) {
+#ifdef _WIN32
+    if (url && *url) {
+        ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL);
+    }
+#else
+    (void)url;
+#endif
+}
+
+void EditorLayer::RenderAboutModal() {
+    if (m_ShowAboutModal) {
+        ImGui::OpenPopup("About KiteEngine##Modal");
+    }
+
+    const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
+    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(460.0f, 0.0f), ImVec2(460.0f, 600.0f));
+
+    bool modalOpen = m_ShowAboutModal;
+    if (ImGui::BeginPopupModal("About KiteEngine##Modal", &modalOpen,
+                               ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+        constexpr float kLogoSize = 40.0f;
+        const ImVec2 headerPos = ImGui::GetCursorScreenPos();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        Kite::EditorWidgets::DrawKiteLogo(dl, ImVec2(headerPos.x, headerPos.y + 2.0f), kLogoSize);
+
+        ImGui::SetCursorScreenPos(ImVec2(headerPos.x + kLogoSize + 14.0f, headerPos.y + 2.0f));
+        ImFont* headerFont = Kite::ImGuiLayer::GetHeaderFont();
+        if (headerFont) ImGui::PushFont(headerFont);
+        ImGui::TextColored(Kite::EditorTheme::TextPrimary, "KiteEngine");
+        if (headerFont) ImGui::PopFont();
+
+        ImGui::SetCursorScreenPos(ImVec2(headerPos.x + kLogoSize + 14.0f, ImGui::GetCursorScreenPos().y));
+        ImGui::TextDisabled("Modular 3D Game Engine & Authoring IDE (C++20)");
+
+        const float nextY = std::max(headerPos.y + kLogoSize + 10.0f, ImGui::GetCursorScreenPos().y + 4.0f);
+        ImGui::SetCursorScreenPos(ImVec2(headerPos.x, nextY));
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        if (ImGui::BeginTable("##AboutInfoTable", 2, ImGuiTableFlags_SizingFixedFit)) {
+            ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, 96.0f);
+            ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("Author:");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted("Nguyen Phong (phong-nn)");
+
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("License:");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted("Apache License, Version 2.0");
+
+            const char* rhiName = "Direct3D 12";
+            if (Kite::RHI::RHIDevice::Get().IsNativeReady() &&
+                Kite::RHI::RHIDevice::Get().GetBackend() == Kite::RHI::RHIType::Vulkan) {
+                rhiName = "Vulkan 1.3";
+            }
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::TextDisabled("Active RHI:");
+            ImGui::TableNextColumn();
+            ImGui::TextUnformatted(rhiName);
+
+            ImGui::EndTable();
+        }
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextColored(Kite::EditorTheme::AccentPrimaryHover, "Support Development");
+        ImGui::TextWrapped("KiteEngine is developed and maintained independently as open-source software. If you find it useful, you can support ongoing development on Ko-fi.");
+        ImGui::Spacing();
+
+        if (Kite::EditorWidgets::AccentButton("Support on Ko-fi  (ko-fi.com/phongnguyen0210)##AboutKofiBtn",
+                                              Kite::EditorTheme::AccentPrimary,
+                                              ImVec2(-1.0f, 30.0f))) {
+            OpenExternalUrl(kSupportKofiUrl);
+        }
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        if (ImGui::Button("Copy Ko-fi URL##AboutCopyKofi")) {
+            ImGui::SetClipboardText(kSupportKofiUrl);
+        }
+        const float closeW = 90.0f;
+        const float rightAlignX = ImGui::GetWindowContentRegionMax().x - closeW;
+        if (rightAlignX > ImGui::GetCursorPosX()) {
+            ImGui::SameLine(rightAlignX);
+        } else {
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("Close##AboutClose", ImVec2(closeW, 0.0f))) {
+            m_ShowAboutModal = false;
+            ImGui::CloseCurrentPopup();
+        }
+
+        ImGui::EndPopup();
+    }
+
+    if (!modalOpen) {
+        m_ShowAboutModal = false;
     }
 }
 

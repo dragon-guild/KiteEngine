@@ -768,6 +768,11 @@ private:
     int m_SelectedRHIBackendIndex = 0; // 0 = Direct3D 12, 1 = Vulkan 1.3
     bool m_RHIRequiresRestart = false;
 
+    static constexpr const char* kSupportKofiUrl = "https://ko-fi.com/phongnguyen0210";
+    static void OpenExternalUrl(const char* url);
+    bool m_ShowAboutModal = false;
+    void RenderAboutModal();
+
     void RenderProjectSettingsModal();
     void RenderProjectPhysicsSettingsUI();
     void ResetPhysicsDefaults();

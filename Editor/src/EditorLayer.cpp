@@ -1273,6 +1273,7 @@ void EditorLayer::OnImGuiRender() {
     ImGui::EndDisabled();
     m_CommandPalette.RenderModal();
     m_ShortcutHelpOverlay.RenderModal();
+    RenderAboutModal();
     RenderDocumentDecision();
     if (m_PluginRestart.IsWaiting()) ImGui::OpenPopup("Restarting Editor");
     if (ImGui::BeginPopupModal("Restarting Editor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -1474,6 +1475,8 @@ void EditorLayer::OpenCommandPaletteWithCurrentActions() {
     cmds.push_back({ "build.assets", "Compile & Hot-Reload Assets", "Build", "", Kite::EditorIconId::ResetView, !frozen, [this] { CompileAndHotReloadAssets(false); } });
     cmds.push_back({ "tools.project_settings", "Open Project Settings", "Tools", "", Kite::EditorIconId::Settings, true, [this] { m_ShowProjectSettingsModal = true; } });
     cmds.push_back({ "help.shortcuts", "Keyboard Shortcuts Reference", "Help", "Ctrl+/", Kite::EditorIconId::Info, true, [this] { m_OpenShortcutHelpRequested = true; } });
+    cmds.push_back({ "help.support_kofi", "Support KiteEngine on Ko-fi", "Help", "", Kite::EditorIconId::Sparkles, true, [] { OpenExternalUrl(kSupportKofiUrl); } });
+    cmds.push_back({ "help.about", "About KiteEngine", "Help", "", Kite::EditorIconId::Info, true, [this] { m_ShowAboutModal = true; } });
 
     if (m_Scene) {
         auto view = m_Scene->GetRegistry().view<Kite::TagComponent>();

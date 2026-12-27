@@ -943,6 +943,22 @@ void EditorLayer::RenderMainMenuBar() {
             }
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Help")) {
+            if (ImGui::MenuItem("Command Palette...", "Ctrl+K")) {
+                m_OpenCommandPaletteRequested = true;
+            }
+            if (ImGui::MenuItem("Keyboard Shortcuts...", "Ctrl+/")) {
+                m_OpenShortcutHelpRequested = true;
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Support KiteEngine on Ko-fi...")) {
+                OpenExternalUrl(kSupportKofiUrl);
+            }
+            if (ImGui::MenuItem("About KiteEngine...")) {
+                m_ShowAboutModal = true;
+            }
+            ImGui::EndMenu();
+        }
 
         // --- Left Zone Part 2: Divider + 5 Clean SVG Quick-Action Buttons ---
         const float btnTopY = std::floor(winMin.y + (winSize.y - 24.0f) * 0.5f);

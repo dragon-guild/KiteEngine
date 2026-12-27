@@ -18,6 +18,7 @@
   <a href="https://cmake.org/"><img alt="CMake" src="https://img.shields.io/badge/CMake-3.22%2B-red.svg"></a>
   <a href="docs/architecture/ENGINE_LAYERS.md"><img alt="Platform" src="https://img.shields.io/badge/Platform-Windows%20x64%20(MSVC)-lightgrey.svg"></a>
   <a href="scripts/check_architecture.py"><img alt="Architecture" src="https://img.shields.io/badge/Architecture-Zero%20Allowance%20(PASS)-brightgreen.svg"></a>
+  <a href="https://ko-fi.com/phongnguyen0210"><img alt="Support on Ko-fi" src="https://img.shields.io/badge/Ko--fi-Support%20KiteEngine-FF5E5B.svg?logo=ko-fi&logoColor=white"></a>
 </p>
 
 **KiteEngine** is a modular, data-oriented **3D Game Engine & Authoring IDE** written in **C++20**.
@@ -214,6 +215,14 @@ python scripts/verify_runtime_export.py --configuration Release
 | **Q / W / E / R** | Gizmo Mode: Select (`Q`), Translate (`W`), Rotate (`E`), Scale (`R`) *(in Edit Mode)* |
 | **F** | Frame Selected Entity |
 | **Ctrl + L + Mouse Drag** | Orbit Directional / Physical Atmosphere Sun (`ViewportSunOrbitHelper`) |
+
+---
+
+## Support
+
+KiteEngine is developed and maintained independently as open-source software. If you find it useful and would like to support ongoing development, you can buy me a coffee on Ko-fi:
+
+[![Support on Ko-fi](https://img.shields.io/badge/Support%20KiteEngine%20on-Ko--fi-FF5E5B.svg?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/phongnguyen0210)
 
 ---
 
