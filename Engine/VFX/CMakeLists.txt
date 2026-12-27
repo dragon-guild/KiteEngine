@@ -39,6 +39,7 @@ add_library(KiteVFX OBJECT
     src/VFXGraph.cpp
     src/VFXProgramIR.cpp
     src/VFXHlslGenerator.cpp
+    src/VFXVolumeSequence.cpp
 )
 add_library(Kite::VFX ALIAS KiteVFX)
 

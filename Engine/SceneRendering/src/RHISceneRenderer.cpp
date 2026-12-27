@@ -61,6 +61,7 @@
 #include <Kite/RayTracingASManager.hpp>
 #include "Passes/VFXSimulationPass.hpp"
 #include "Passes/VFXFluid2DPass.hpp"
+#include "Passes/HeterogeneousVolumePass.hpp"
 #include "Passes/VFXParticleLightPass.hpp"
 #include "Passes/VFXViewPreparePass.hpp"
 #include "Passes/VFXTranslucentPass.hpp"
@@ -508,6 +509,12 @@ namespace Kite {
             Shutdown();
             return false;
         }
+        m_HeterogeneousVolumePass = std::make_unique<Passes::HeterogeneousVolumePass>();
+        if (!m_HeterogeneousVolumePass->Init(device)) {
+            KITE_CORE_WARN("RHISceneRenderer: Failed to initialize HeterogeneousVolumePass!");
+            Shutdown();
+            return false;
+        }
 
         m_VFXViewPreparePass = std::make_unique<Passes::VFXViewPreparePass>();
         if (!m_VFXViewPreparePass->Init(device)) {
@@ -613,6 +620,10 @@ namespace Kite {
         if (m_VFXViewPreparePass) {
             m_VFXViewPreparePass->Shutdown();
             m_VFXViewPreparePass.reset();
+        }
+        if (m_HeterogeneousVolumePass) {
+            m_HeterogeneousVolumePass->Shutdown();
+            m_HeterogeneousVolumePass.reset();
         }
         if (m_VFXFluid2DPass) {
             m_VFXFluid2DPass->Shutdown();

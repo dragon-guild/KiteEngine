@@ -20,5 +20,6 @@
 namespace KiteCookerCli {
 
     int HandleVFXInspect(const std::vector<std::string>& args);
+    int HandleImportVolume(const std::vector<std::string>& args);
 
 } // namespace KiteCookerCli

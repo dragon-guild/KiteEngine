@@ -72,6 +72,7 @@ add_library(KiteCookerLib STATIC
     src/TerrainImporter.cpp
     src/TextureCooker.cpp
     src/VectorFieldCooker.cpp
+    src/VolumeImporter.cpp
     src/WaterCooker.cpp
 )
 add_library(Kite::Cooker ALIAS KiteCookerLib)

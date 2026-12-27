@@ -64,7 +64,8 @@ namespace Kite {
         PoseSearchNormalizationSet,
         PoseSearchInteractionDatabase,
         VehicleBlueprint,
-        AirfoilProfile
+        AirfoilProfile,
+        VolumeSequence
     };
 
     using AssetSourceLocation = TextSourceLocation;

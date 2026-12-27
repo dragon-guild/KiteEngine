@@ -105,6 +105,7 @@ namespace Kite {
         if (str == "WeatherProfile") return AssetKind::WeatherProfile;
         if (str == "VehicleBlueprint") return AssetKind::VehicleBlueprint;
         if (str == "AirfoilProfile") return AssetKind::AirfoilProfile;
+        if (str == "VolumeSequence") return AssetKind::VolumeSequence;
         return AssetKind::Unknown;
     }
 
@@ -146,6 +147,7 @@ namespace Kite {
             case AssetKind::WeatherProfile: return "WeatherProfile";
             case AssetKind::VehicleBlueprint: return "VehicleBlueprint";
             case AssetKind::AirfoilProfile: return "AirfoilProfile";
+            case AssetKind::VolumeSequence: return "VolumeSequence";
             case AssetKind::Unknown:
             default:
                 return "Unknown";

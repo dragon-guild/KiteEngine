@@ -240,6 +240,9 @@ namespace Kite {
         // M69-C0: Opt-in 3-stage GPU simulation, NeighborGrid, 2D Fluid & Data Interfaces
         VFXGpuStageConfig GpuStage;
 
+        // M69-D0: Opt-in sparse 3D volume sequence (KTDC VOLU / .kitevol) playback
+        VFXVolumeSequenceConfig VolumeSequence;
+
         // Neutral authoring defaults, independent of optional gameplay presets.
         KITE_API static ParticleEmitterConfig CreateNeutral();
 

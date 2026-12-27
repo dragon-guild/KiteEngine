@@ -503,6 +503,19 @@ namespace Kite {
                 outConfig.GpuStage.UseWaterDataInterface = child->GetBool("useWaterDataInterface", outConfig.GpuStage.UseWaterDataInterface);
                 outConfig.GpuStage.TerrainRestitution = child->GetFloat("terrainRestitution", outConfig.GpuStage.TerrainRestitution);
                 outConfig.GpuStage.WaterDrag = child->GetFloat("waterDrag", outConfig.GpuStage.WaterDrag);
+            } else if (child->Type == "VolumeSequence") {
+                outConfig.VolumeSequence.Enabled = child->GetBool("enabled", outConfig.VolumeSequence.Enabled);
+                outConfig.VolumeSequence.VolumePath = child->GetString("volumePath", outConfig.VolumeSequence.VolumePath);
+                outConfig.VolumeSequence.PlaybackRate = child->GetFloat("playbackRate", outConfig.VolumeSequence.PlaybackRate);
+                outConfig.VolumeSequence.Looping = child->GetBool("looping", outConfig.VolumeSequence.Looping);
+                outConfig.VolumeSequence.DensityScale = child->GetFloat("densityScale", outConfig.VolumeSequence.DensityScale);
+                outConfig.VolumeSequence.ScatteringAlbedo = child->GetVec3("scatteringAlbedo", outConfig.VolumeSequence.ScatteringAlbedo);
+                outConfig.VolumeSequence.BlackbodyTemperatureScale = child->GetFloat("blackbodyTemperatureScale", outConfig.VolumeSequence.BlackbodyTemperatureScale);
+                outConfig.VolumeSequence.BlackbodyIntensity = child->GetFloat("blackbodyIntensity", outConfig.VolumeSequence.BlackbodyIntensity);
+                outConfig.VolumeSequence.EmissionColorTint = child->GetVec3("emissionColorTint", outConfig.VolumeSequence.EmissionColorTint);
+                outConfig.VolumeSequence.WorldScale = child->GetVec3("worldScale", outConfig.VolumeSequence.WorldScale);
+                outConfig.VolumeSequence.ShadowStrength = child->GetFloat("shadowStrength", outConfig.VolumeSequence.ShadowStrength);
+                outConfig.VolumeSequence.UseFroxelFog = child->GetBool("useFroxelFog", outConfig.VolumeSequence.UseFroxelFog);
             }
         }
 

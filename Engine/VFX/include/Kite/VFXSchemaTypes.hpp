@@ -376,4 +376,22 @@ namespace Kite {
         bool operator==(const VFXGpuStageConfig&) const = default;
     };
 
+    // M69-D0: Sparse 3D volume sequence (KTDC VOLU / .kitevol) playback & shading configuration.
+    struct VFXVolumeSequenceConfig {
+        bool Enabled = false;
+        std::string VolumePath;
+        float PlaybackRate = 1.0f;
+        bool Looping = true;
+        float DensityScale = 1.5f;
+        glm::vec3 ScatteringAlbedo{0.75f, 0.72f, 0.68f};
+        float BlackbodyTemperatureScale = 3200.0f;
+        float BlackbodyIntensity = 2.0f;
+        glm::vec3 EmissionColorTint{1.0f, 1.0f, 1.0f};
+        glm::vec3 WorldScale{1.0f, 1.0f, 1.0f};
+        float ShadowStrength = 0.85f;
+        bool UseFroxelFog = true;
+
+        bool operator==(const VFXVolumeSequenceConfig&) const = default;
+    };
+
 } // namespace Kite

@@ -18,6 +18,7 @@
 #include <Kite/Path.hpp>
 #include <Kite/VFXAssetCodec.hpp>
 #include <Kite/VFXRoutePolicy.hpp>
+#include <Kite/VolumeImporter.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -133,6 +134,8 @@ int HandleVFXInspect(const std::vector<std::string>& args) {
                       << "      \"shadingModel\": \"" << ShadingName(em.Config.ShadingModel) << "\",\n"
                       << "      \"receiveShadows\": " << (em.Config.ReceiveShadows ? "true" : "false") << ",\n"
                       << "      \"heatDistortion\": " << (em.Config.HeatDistortionEnabled ? "true" : "false") << ",\n"
+                      << "      \"volumeEnabled\": " << (em.Config.VolumeSequence.Enabled ? "true" : "false") << ",\n"
+                      << "      \"volumePath\": \"" << EscapeJson(em.Config.VolumeSequence.VolumePath) << "\",\n"
                       << "      \"materialRef\": \"" << EscapeJson(em.Resources.MaterialPath) << "\",\n"
                       << "      \"burstCount\": " << em.Config.Bursts.size() << ",\n"
                       << "      \"legacyBurstCount\": " << em.Config.BurstCount << "\n"
@@ -161,6 +164,7 @@ int HandleVFXInspect(const std::vector<std::string>& args) {
                       << " shading=" << ShadingName(em.Config.ShadingModel)
                       << " shadows=" << (em.Config.ReceiveShadows ? "on" : "off")
                       << " distort=" << (em.Config.HeatDistortionEnabled ? "on" : "off")
+                      << " volume=" << (em.Config.VolumeSequence.Enabled ? em.Config.VolumeSequence.VolumePath : "off")
                       << " bursts=" << em.Config.Bursts.size();
             if (!em.Resources.MaterialPath.empty()) {
                 std::cout << " mat=" << em.Resources.MaterialPath;
@@ -171,6 +175,44 @@ int HandleVFXInspect(const std::vector<std::string>& args) {
             std::cout << "  [DIAG " << d.Code << "] " << d.Message << "\n";
         }
     }
+    return 0;
+}
+
+int HandleImportVolume(const std::vector<std::string>& args) {
+    Kite::VolumeImportRequest req;
+    req.ProceduralFireSmoke = false;
+
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a == "--project" && i + 1 < args.size()) req.ProjectPath = args[++i];
+        else if (a == "--name" && i + 1 < args.size()) req.Name = args[++i];
+        else if (a == "--output" && i + 1 < args.size()) req.OutputPath = args[++i];
+        else if (a == "--procedural-fire-smoke") req.ProceduralFireSmoke = true;
+        else if (a == "--frames" && i + 1 < args.size()) req.Frames = static_cast<uint32_t>(std::stoul(args[++i]));
+        else if (a == "--grid-dim" && i + 1 < args.size()) req.GridDim = static_cast<uint32_t>(std::stoul(args[++i]));
+        else if (a == "--fps" && i + 1 < args.size()) req.FPS = std::stof(args[++i]);
+        else if (a == "--format" && i + 1 < args.size()) {
+            std::string f = args[++i];
+            std::transform(f.begin(), f.end(), f.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            req.Format = (f == "fp16") ? Kite::VFXVolumeFormat::FP16 : Kite::VFXVolumeFormat::R8;
+        } else if (a == "--help" || a == "-h") {
+            std::cout << "Usage: KiteCooker import-volume --project <path.kiteproj> --name <Name> [--output <path.kitevol>] "
+                         "[--procedural-fire-smoke] [--frames N] [--grid-dim N] [--fps F] [--format r8|fp16]\n";
+            return 0;
+        }
+    }
+
+    const auto res = Kite::VolumeImporter::Import(req);
+    if (!res.Success) {
+        std::cerr << "KiteCooker import-volume error: " << res.ErrorMessage << "\n";
+        return 1;
+    }
+
+    std::cout << "Imported VolumeSequence '" << req.Name << "' -> " << res.VolumeFilePath.string()
+              << " (" << res.Stats.GridDimX << "x" << res.Stats.GridDimY << "x" << res.Stats.GridDimZ
+              << ", frames=" << res.Stats.FrameCount
+              << ", activeBricks=" << res.Stats.TotalActiveBricks << "/" << res.Stats.TotalPossibleBricks
+              << ", bytes=" << res.Stats.FileBytes << ")\n";
     return 0;
 }
 

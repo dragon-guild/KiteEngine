@@ -230,6 +230,25 @@ namespace Kite {
             block.Children.push_back(std::move(gsBlock));
         }
 
+        const VFXVolumeSequenceConfig defaultVol{};
+        if (!(config.VolumeSequence == defaultVol)) {
+            auto volBlock = std::make_shared<AssetBlock>();
+            volBlock->Type = "VolumeSequence";
+            volBlock->SetBool("enabled", config.VolumeSequence.Enabled);
+            volBlock->SetString("volumePath", config.VolumeSequence.VolumePath);
+            volBlock->SetFloat("playbackRate", config.VolumeSequence.PlaybackRate);
+            volBlock->SetBool("looping", config.VolumeSequence.Looping);
+            volBlock->SetFloat("densityScale", config.VolumeSequence.DensityScale);
+            volBlock->SetVec3("scatteringAlbedo", config.VolumeSequence.ScatteringAlbedo);
+            volBlock->SetFloat("blackbodyTemperatureScale", config.VolumeSequence.BlackbodyTemperatureScale);
+            volBlock->SetFloat("blackbodyIntensity", config.VolumeSequence.BlackbodyIntensity);
+            volBlock->SetVec3("emissionColorTint", config.VolumeSequence.EmissionColorTint);
+            volBlock->SetVec3("worldScale", config.VolumeSequence.WorldScale);
+            volBlock->SetFloat("shadowStrength", config.VolumeSequence.ShadowStrength);
+            volBlock->SetBool("useFroxelFog", config.VolumeSequence.UseFroxelFog);
+            block.Children.push_back(std::move(volBlock));
+        }
+
         if (config.FlowMapStrength > 0.0f) {
             block.SetFloat("flowMapStrength", config.FlowMapStrength);
         }

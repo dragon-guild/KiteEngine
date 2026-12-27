@@ -85,6 +85,7 @@ namespace {
             << "  KiteCooker import-media --project <path.kiteproj> [--source <file> | --kind physics-material] [options]\n"
             << "  KiteCooker import-terrain --project <path.kiteproj> --source <heightmap.png|.r16> [options]\n"
             << "  KiteCooker import-foliage --project <path.kiteproj> --species <kv;...> [options]\n"
+            << "  KiteCooker import-volume --project <path.kiteproj> --name <Name> [--procedural-fire-smoke] [options]\n"
             << "  KiteCooker anim-inspect <clip.kiteasset> [--project <p>] [--bones a,b] [--keys] [--max-keys N] [--all-keys] [--format text|json]\n"
             << "  KiteCooker anim-unpack <clip.kiteasset> (--out <file> | --in-place) [--bones a,b] [--project <p>]\n"
             << "  KiteCooker anim-pack (<clip.kiteasset> [--out <target>] | --patch <patch> <target> | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
@@ -1559,6 +1560,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "vfx-inspect") {
             return KiteCookerCli::HandleVFXInspect(subArgs);
+        }
+        if (cmd == "import-volume") {
+            return KiteCookerCli::HandleImportVolume(subArgs);
         }
         if (cmd == "ai-inspect") {
             return KiteCookerCli::HandleAIInspect(subArgs);
