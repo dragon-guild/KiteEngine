@@ -44,6 +44,7 @@ add_library(KiteCookerLib STATIC
     src/FoliageCooker.cpp
     src/FoliageImporter.cpp
     src/FoliageImpostorBaker.cpp
+    src/FractureGenerator.cpp
     src/GeometryCooker.cpp
     src/HeightFromNormalSolver.cpp
     src/MaterialImporter.cpp
