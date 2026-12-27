@@ -146,7 +146,8 @@ namespace Kite {
         ViewContext& viewCtx = s.viewCtx;
         const auto& view = viewCtx.GetInput();
 
-        if (vis.UseVisibilityBuffer) {
+        const bool runContractValidation = (!m_Device || m_Device->IsValidationEnabled());
+        if (runContractValidation && vis.UseVisibilityBuffer) {
             using M23Pass = M23GraphContract::M23PassKind;
             std::vector<M23Pass> passOrder = { M23Pass::InstanceUploadAndAdmission };
             if (lt.UseClusteredLighting) passOrder.push_back(M23Pass::ClusterLightCulling);
@@ -171,7 +172,7 @@ namespace Kite {
                 return false;
             }
         }
-        if (vis.UseDecals || vis.UseVisibilityBuffer) {
+        if (runContractValidation && (vis.UseDecals || vis.UseVisibilityBuffer)) {
             using P8 = M23GraphContract::M28PassKind;
             std::vector<P8> m28Order;
             if (vis.UseVisibilityBuffer && s.visBinding.EnableSWRasterAndDepthExport) {
@@ -201,7 +202,7 @@ namespace Kite {
                 return false;
             }
         }
-        if (sh.UseVSM) {
+        if (runContractValidation && sh.UseVSM) {
             using P9 = M23GraphContract::M29PassKind;
             std::vector<P9> m29Order;
             if (vis.UseVisibilityBuffer && s.visBinding.EnableSWRasterAndDepthExport) {

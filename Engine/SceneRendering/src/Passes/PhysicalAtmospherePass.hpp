@@ -261,12 +261,20 @@ namespace Kite::Passes {
         uint32_t m_IBLEndStage = 0u;
 
         uint64_t m_LastStaticHash = 0ull;
+        uint64_t m_LastSkyViewHash = 0ull;
+        uint64_t m_LastAerialHash = 0ull;
         uint64_t m_LastDeviceEpoch = 0ull;
         bool m_StaticLUTsValid = false;
         bool m_SkyViewValid = false;
         bool m_AerialValid = false;
+        bool m_LastSkyViewUltra = false;
         bool m_RunStaticThisFrame = false;
+        bool m_RunSkyViewThisFrame = true;
+        bool m_RunAerialThisFrame = true;
         uint64_t m_PendingStaticHash = 0ull;
+        uint64_t m_PendingSkyViewHash = 0ull;
+        uint64_t m_PendingAerialHash = 0ull;
+        RHIPhysicalAtmosphereConstants m_CachedConstants{};
 
         std::optional<PhysicalAtmosphereFrameBinding> m_Frame;
         PassRecorder m_Recorder;

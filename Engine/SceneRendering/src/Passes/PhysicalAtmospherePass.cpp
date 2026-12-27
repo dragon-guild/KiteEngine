@@ -220,11 +220,20 @@ namespace Kite::Passes {
         m_FallbackWhite3D.Shutdown();
         m_LinearClampSampler.Shutdown();
         m_LastStaticHash = 0ull;
+        m_LastSkyViewHash = 0ull;
+        m_LastAerialHash = 0ull;
         m_LastDeviceEpoch = 0ull;
         m_StaticLUTsValid = false;
         m_SkyViewValid = false;
         m_AerialValid = false;
+        m_LastSkyViewUltra = false;
         m_RunStaticThisFrame = false;
+        m_RunSkyViewThisFrame = true;
+        m_RunAerialThisFrame = true;
+        m_PendingStaticHash = 0ull;
+        m_PendingSkyViewHash = 0ull;
+        m_PendingAerialHash = 0ull;
+        m_CachedConstants = {};
         m_UseUltraSkyView = false;
         m_IBL = {};
         m_IBLRunCaptureThisFrame = false;
@@ -592,11 +601,44 @@ namespace Kite::Passes {
         m_UseUltraSkyView = binding.UseUltraSkyView ||
             (binding.Settings && binding.Settings->AtmosphereQuality == SkyAtmosphereQuality::Ultra);
         m_RunStaticThisFrame = false;
+        m_RunSkyViewThisFrame = false;
+        m_RunAerialThisFrame = false;
         if (m_Frame->Enabled && m_Frame->World) {
             const uint64_t curHash = ComputeStaticParamsHash(m_Frame->World->Skybox);
             const uint64_t curEpoch = RHIDevice::Get().IsInitialized() ? RHIDevice::Get().GetEpoch() : 0ull;
             m_PendingStaticHash = curHash;
             m_RunStaticThisFrame = (!m_StaticLUTsValid || m_LastStaticHash != curHash || m_LastDeviceEpoch != curEpoch);
+
+            m_CachedConstants = BuildConstants(*m_Frame);
+            auto mixBytes = [](uint64_t& h, const void* ptr, size_t len) {
+                const auto* b = static_cast<const uint8_t*>(ptr);
+                for (size_t i = 0; i < len; ++i) {
+                    h ^= b[i];
+                    h *= 1099511628211ull;
+                }
+            };
+            uint64_t skyHash = 14695981039346656037ull;
+            mixBytes(skyHash, &curEpoch, sizeof(curEpoch));
+            mixBytes(skyHash, &m_UseUltraSkyView, sizeof(m_UseUltraSkyView));
+            mixBytes(skyHash, &m_CachedConstants.CameraPosAndAltKm.w, sizeof(float));
+            // Hash all sky/sun/scattering/cloud params from SunDirAndIntensity through CloudDomeParams1
+            const size_t tailOff = offsetof(RHIPhysicalAtmosphereConstants, SunDirAndIntensity);
+            mixBytes(skyHash, reinterpret_cast<const uint8_t*>(&m_CachedConstants) + tailOff,
+                     sizeof(RHIPhysicalAtmosphereConstants) - tailOff);
+            m_PendingSkyViewHash = skyHash;
+            m_RunSkyViewThisFrame = (m_RunStaticThisFrame || !m_SkyViewValid ||
+                                     m_LastSkyViewUltra != m_UseUltraSkyView ||
+                                     m_LastSkyViewHash != skyHash ||
+                                     m_LastDeviceEpoch != curEpoch);
+
+            uint64_t aerialHash = skyHash;
+            mixBytes(aerialHash, &m_CachedConstants.InvViewProjection, sizeof(m_CachedConstants.InvViewProjection));
+            mixBytes(aerialHash, &m_CachedConstants.CameraPosAndAltKm, sizeof(float) * 3u);
+            m_PendingAerialHash = aerialHash;
+            m_RunAerialThisFrame = binding.RunAerialPerspective && binding.AerialPerspectiveRes != UINT32_MAX &&
+                                   (m_RunStaticThisFrame || !m_AerialValid ||
+                                    m_LastAerialHash != aerialHash ||
+                                    m_LastDeviceEpoch != curEpoch);
         }
     }
 

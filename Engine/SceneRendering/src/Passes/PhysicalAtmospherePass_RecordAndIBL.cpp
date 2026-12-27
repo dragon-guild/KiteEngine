@@ -48,12 +48,14 @@ namespace Kite::Passes {
                 { b.MultiScatteringRes, Layout::ShaderResourceStorage, Access::Write }
             });
         }
-        graph.AddPass("AtmoSkyView", Queue::AsyncCompute, {
-            { b.TransmittanceRes, Layout::ShaderResource },
-            { b.MultiScatteringRes, Layout::ShaderResource },
-            { b.SkyViewRes, Layout::ShaderResourceStorage, Access::Write }
-        });
-        if (b.RunAerialPerspective && b.AerialPerspectiveRes != UINT32_MAX) {
+        if (m_RunSkyViewThisFrame) {
+            graph.AddPass("AtmoSkyView", Queue::AsyncCompute, {
+                { b.TransmittanceRes, Layout::ShaderResource },
+                { b.MultiScatteringRes, Layout::ShaderResource },
+                { b.SkyViewRes, Layout::ShaderResourceStorage, Access::Write }
+            });
+        }
+        if (m_RunAerialThisFrame && b.RunAerialPerspective && b.AerialPerspectiveRes != UINT32_MAX) {
             std::vector<RenderGraph::Use> aerialUses = {
                 { b.TransmittanceRes, Layout::ShaderResource },
                 { b.MultiScatteringRes, Layout::ShaderResource },
@@ -101,10 +103,11 @@ namespace Kite::Passes {
                 }
             }
         }
-        if (!m_Recorder.PrepareUniform("AtmoSkyView", sizeof(RHIPhysicalAtmosphereConstants))) {
+        if (m_RunSkyViewThisFrame &&
+            !m_Recorder.PrepareUniform("AtmoSkyView", sizeof(RHIPhysicalAtmosphereConstants))) {
             return RenderPassResult::Failed("PhysicalAtmospherePass: sky-view uniform allocation failed");
         }
-        if (m_Frame->RunAerialPerspective && m_Frame->AerialPerspectiveRes != UINT32_MAX &&
+        if (m_RunAerialThisFrame && m_Frame->RunAerialPerspective && m_Frame->AerialPerspectiveRes != UINT32_MAX &&
             !m_Recorder.PrepareUniform("AtmoAerialPerspective", sizeof(RHIPhysicalAtmosphereConstants))) {
             return RenderPassResult::Failed("PhysicalAtmospherePass: aerial perspective uniform allocation failed");
         }
@@ -145,7 +148,7 @@ namespace Kite::Passes {
             return RenderPassResult::Failed("PhysicalAtmospherePass: invalid descriptor slot sets");
         }
         auto& pool = *poolPtr;
-        const auto constants = BuildConstants(*m_Frame);
+        const auto& constants = m_CachedConstants;
 
         auto recordDispatch = [&](const char* passName,
                                   const RHIPipelineLayout& layout,
@@ -203,24 +206,31 @@ namespace Kite::Passes {
         }
 
         RHITexture* activeSkyView = GetSkyViewLUT();
-        const uint32_t skyViewW = m_UseUltraSkyView ? kAtmoSkyViewUltraWidth : kAtmoSkyViewStandardWidth;
-        const uint32_t skyViewH = m_UseUltraSkyView ? kAtmoSkyViewUltraHeight : kAtmoSkyViewStandardHeight;
-        if (!recordDispatch("AtmoSkyView", m_PipelineLayout, m_SkyViewPipeline, 2u,
-                            m_TransmittanceLUT.GetSRV(), m_MultiScatteringLUT.GetSRV(),
-                            activeSkyView->GetUAV(), nullptr,
-                            (skyViewW + 7u) / 8u, (skyViewH + 7u) / 8u, 1u)) {
-            return RenderPassResult::Failed("PhysicalAtmospherePass: AtmoSkyView failed");
+        if (m_RunSkyViewThisFrame) {
+            const uint32_t skyViewW = m_UseUltraSkyView ? kAtmoSkyViewUltraWidth : kAtmoSkyViewStandardWidth;
+            const uint32_t skyViewH = m_UseUltraSkyView ? kAtmoSkyViewUltraHeight : kAtmoSkyViewStandardHeight;
+            if (!recordDispatch("AtmoSkyView", m_PipelineLayout, m_SkyViewPipeline, 2u,
+                                m_TransmittanceLUT.GetSRV(), m_MultiScatteringLUT.GetSRV(),
+                                activeSkyView->GetUAV(), nullptr,
+                                (skyViewW + 7u) / 8u, (skyViewH + 7u) / 8u, 1u)) {
+                return RenderPassResult::Failed("PhysicalAtmospherePass: AtmoSkyView failed");
+            }
+            m_SkyViewValid = true;
+            m_LastSkyViewHash = m_PendingSkyViewHash;
+            m_LastSkyViewUltra = m_UseUltraSkyView;
         }
-        m_SkyViewValid = true;
 
         if (m_Frame->RunAerialPerspective && m_Frame->AerialPerspectiveRes != UINT32_MAX) {
-            if (!recordDispatch("AtmoAerialPerspective", m_AerialPipelineLayout, m_AerialPerspectivePipeline, 3u,
-                                m_TransmittanceLUT.GetSRV(), m_MultiScatteringLUT.GetSRV(),
-                                m_AerialPerspectiveLUT.GetUAV(), m_AerialTransmittanceLUT.GetUAV(),
-                                (kAtmoAerialSize + 3u) / 4u, (kAtmoAerialSize + 3u) / 4u, (kAtmoAerialSize + 3u) / 4u)) {
-                return RenderPassResult::Failed("PhysicalAtmospherePass: AtmoAerialPerspective failed");
+            if (m_RunAerialThisFrame) {
+                if (!recordDispatch("AtmoAerialPerspective", m_AerialPipelineLayout, m_AerialPerspectivePipeline, 3u,
+                                    m_TransmittanceLUT.GetSRV(), m_MultiScatteringLUT.GetSRV(),
+                                    m_AerialPerspectiveLUT.GetUAV(), m_AerialTransmittanceLUT.GetUAV(),
+                                    (kAtmoAerialSize + 3u) / 4u, (kAtmoAerialSize + 3u) / 4u, (kAtmoAerialSize + 3u) / 4u)) {
+                    return RenderPassResult::Failed("PhysicalAtmospherePass: AtmoAerialPerspective failed");
+                }
+                m_AerialValid = true;
+                m_LastAerialHash = m_PendingAerialHash;
             }
-            m_AerialValid = true;
         } else {
             m_AerialValid = false;
         }

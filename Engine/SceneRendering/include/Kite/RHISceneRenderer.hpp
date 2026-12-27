@@ -984,6 +984,8 @@ namespace Kite {
         bool m_BlackboardArenaInUse = false;
         RenderGraph m_FrameGraph;
         bool m_FrameGraphInUse = false;
+        std::unordered_map<std::string, std::string> m_ScratchRefractionFingerprints;
+        std::unordered_map<std::string, bool> m_ScratchRefractionDecisions;
 
         LightingService m_LightingService;
         LightTextureCache m_LightTextures;

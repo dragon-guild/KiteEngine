@@ -191,8 +191,10 @@ namespace Kite {
         const bool hasCommittedColor = m_OpaqueSceneColor && m_OpaqueSceneColor->IsValid();
         const bool hasCommittedDepth = m_OpaqueSceneDepth && m_OpaqueSceneDepth->IsValid();
 
-        std::unordered_map<std::string, std::string> refractionGraphFingerprints;
-        std::unordered_map<std::string, bool> refractionGraphDecision;
+        m_ScratchRefractionFingerprints.clear();
+        m_ScratchRefractionDecisions.clear();
+        auto& refractionGraphFingerprints = m_ScratchRefractionFingerprints;
+        auto& refractionGraphDecision = m_ScratchRefractionDecisions;
         auto materialRequiresRefraction = [&](const RenderMaterialData& mat) -> bool {
             if (mat.UseMaterialGraph) {
                 if (m_ActiveViewOverrides && m_ActiveViewOverrides->MaterialGraphGenerationOverride) {
@@ -221,17 +223,8 @@ namespace Kite {
                 ((material->GetSurfaceType() == SurfaceType::Transparent && material->GetDesc().RefractionEnabled) ||
                  material->GetDesc().MaterialShadingModel == MaterialShadingModel::SingleLayerWater);
         };
-        auto meshRequiresRefraction = [&](const RenderMeshInstance& mesh) -> bool {
-            const auto* meshRec = world.FindMeshRecord(mesh);
-            if (!meshRec || !meshRec->NativeView || !meshRec->NativeView->IsValid()) return false;
-            if (materialRequiresRefraction(world.GetMaterialRecord(mesh))) return true;
-            for (size_t sIdx = 0u; sIdx < mesh.SubmeshMaterialCount; ++sIdx) {
-                if (materialRequiresRefraction(world.GetSubmeshMaterialRecord(mesh, sIdx))) return true;
-            }
-            return false;
-        };
         base.TransparentNeedsRefraction =
-            std::any_of(world.Meshes.begin(), world.Meshes.end(), meshRequiresRefraction) ||
+            std::any_of(world.MaterialTable.begin(), world.MaterialTable.end(), materialRequiresRefraction) ||
             std::any_of(world.Skins.begin(), world.Skins.end(), [&](const auto& skin) {
                 if (!skin.Visible || !skin.NativeView || !skin.NativeView->IsValid()) return false;
                 return std::any_of(skin.SubmeshMaterials.begin(), skin.SubmeshMaterials.end(), materialRequiresRefraction);
@@ -244,17 +237,8 @@ namespace Kite {
             }
             return false;
         };
-        auto meshRequiresAfterDOF = [&](const RenderMeshInstance& mesh) -> bool {
-            const auto* meshRec = world.FindMeshRecord(mesh);
-            if (!meshRec || !meshRec->NativeView || !meshRec->NativeView->IsValid()) return false;
-            if (materialRequiresAfterDOF(world.GetMaterialRecord(mesh))) return true;
-            for (size_t sIdx = 0u; sIdx < mesh.SubmeshMaterialCount; ++sIdx) {
-                if (materialRequiresAfterDOF(world.GetSubmeshMaterialRecord(mesh, sIdx))) return true;
-            }
-            return false;
-        };
         pp.HasAfterDOFTranslucency =
-            std::any_of(world.Meshes.begin(), world.Meshes.end(), meshRequiresAfterDOF) ||
+            std::any_of(world.MaterialTable.begin(), world.MaterialTable.end(), materialRequiresAfterDOF) ||
             std::any_of(world.Skins.begin(), world.Skins.end(), [&](const auto& skin) {
                 if (!skin.Visible || !skin.NativeView || !skin.NativeView->IsValid()) return false;
                 return std::any_of(skin.SubmeshMaterials.begin(), skin.SubmeshMaterials.end(), materialRequiresAfterDOF);
