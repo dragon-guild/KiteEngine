@@ -213,6 +213,16 @@ namespace Kite {
                     }
                     settings.DepthWrite = false;
                 }
+                const VFXBlendMode authoredBlend = ToVFXBlendMode(config.BlendMode);
+                if (settings.BlendMode != authoredBlend) {
+                    settings.Diagnostics.push_back({
+                        true,
+                        "VFX_MATERIAL_BLEND_MISMATCH",
+                        "materialRef",
+                        "MaterialGraph surfaceType '" + cached.SurfaceType +
+                            "' overrides emitter blendMode; align both to avoid sorting/blending mismatches."
+                    });
+                }
                 return settings;
             }
         }

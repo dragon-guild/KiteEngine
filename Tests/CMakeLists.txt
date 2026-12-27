@@ -880,6 +880,36 @@ add_test(
 )
 set_tests_properties(KiteM69ShadingAndDistortionTests_GPU PROPERTIES LABELS "gpu;vfx;m69;validation" TIMEOUT 300)
 
+add_executable(KiteM69GraphPerfAndLintTests
+    src/Test_M69GraphPerfAndLint.cpp
+)
+target_link_libraries(KiteM69GraphPerfAndLintTests PRIVATE
+    Kite::Cooker
+    Kite::Engine
+)
+target_compile_definitions(KiteM69GraphPerfAndLintTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM69GraphPerfAndLintTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM69GraphPerfAndLintTests PRIVATE /FS)
+endif()
+
+add_test(
+    NAME KiteM69GraphPerfAndLintTests
+    COMMAND KiteM69GraphPerfAndLintTests --cpu-only
+)
+set_tests_properties(KiteM69GraphPerfAndLintTests PROPERTIES LABELS "cpu;vfx;m69" TIMEOUT 120)
+
+add_test(
+    NAME KiteM69GraphPerfAndLintTests_GPU
+    COMMAND KiteM69GraphPerfAndLintTests --gpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM69GraphPerfAndLintTests_GPU PROPERTIES LABELS "gpu;vfx;m69;validation" TIMEOUT 300)
+
 add_executable(KiteM28ContractAndPolicyTests
     src/Test_M28ContractAndPolicy.cpp
 )

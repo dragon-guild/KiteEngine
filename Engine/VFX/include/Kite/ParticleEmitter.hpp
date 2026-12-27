@@ -240,6 +240,10 @@ namespace Kite {
         // Neutral authoring defaults, independent of optional gameplay presets.
         KITE_API static ParticleEmitterConfig CreateNeutral();
 
+        // M69-B1: Auto-normalize legacy BurstCount > 0 && BurstInterval == 0 && Bursts.empty()
+        // into an explicit t = 0 ParticleBurst. Returns true when normalization occurred.
+        KITE_API bool NormalizeLegacyBurst();
+
         // Factory Presets for common automotive & character gameplay VFX
         KITE_API static ParticleEmitterConfig CreateSmoke(const glm::vec3& color = glm::vec3(0.8f));
         KITE_API static ParticleEmitterConfig CreateFire();
@@ -247,6 +251,13 @@ namespace Kite {
         KITE_API static ParticleEmitterConfig CreateTireBurnout();
         KITE_API static ParticleEmitterConfig CreateDustTrail();
         KITE_API static ParticleEmitterConfig CreateExhaustBackfire();
+
+        // M69-B1: Native-shader VFX Studio presets (zero MaterialGraph compile cost)
+        KITE_API static ParticleEmitterConfig CreateMuzzleFlash();
+        KITE_API static ParticleEmitterConfig CreateExplosion();
+        KITE_API static ParticleEmitterConfig CreateFireAndSmoke();
+        KITE_API static ParticleEmitterConfig CreateShockwave();
+        KITE_API static ParticleEmitterConfig CreateDust();
     };
 
 }

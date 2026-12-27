@@ -16,6 +16,7 @@ add_library(KiteVFX OBJECT
     src/ParticlePool.cpp
     src/ParticleEmitter.cpp
     src/ParticleSystem.cpp
+    src/ParticleSystem_Spawn.cpp
     src/CurlNoise.cpp
     src/ParticleCollision.cpp
     src/ParticleForceField.cpp

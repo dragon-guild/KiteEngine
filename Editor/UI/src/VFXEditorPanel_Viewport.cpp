@@ -276,6 +276,18 @@ namespace Kite {
                 std::string newName = "Emitter " + std::to_string(m_EmitterStacks.size() + 1);
                 AddEmitterStack(newName, ParticleEmitterConfig::CreateNeutral());
             }
+            if (ImGui::Button("Presets...")) {
+                ImGui::OpenPopup("VFXPresetsMenu");
+            }
+            if (ImGui::BeginPopup("VFXPresetsMenu")) {
+                if (ImGui::MenuItem("Muzzle Flash")) AddEmitterStack("Muzzle Flash", ParticleEmitterConfig::CreateMuzzleFlash());
+                if (ImGui::MenuItem("Explosion")) AddEmitterStack("Explosion", ParticleEmitterConfig::CreateExplosion());
+                if (ImGui::MenuItem("Fire & Smoke")) AddEmitterStack("Fire & Smoke", ParticleEmitterConfig::CreateFireAndSmoke());
+                if (ImGui::MenuItem("Sparks")) AddEmitterStack("Sparks", ParticleEmitterConfig::CreateSparks());
+                if (ImGui::MenuItem("Shockwave (Heat Distortion)")) AddEmitterStack("Shockwave", ParticleEmitterConfig::CreateShockwave());
+                if (ImGui::MenuItem("Dust")) AddEmitterStack("Dust", ParticleEmitterConfig::CreateDust());
+                ImGui::EndPopup();
+            }
 
             ImGui::Separator();
             ImGui::Spacing();

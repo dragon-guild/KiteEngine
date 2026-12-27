@@ -492,6 +492,15 @@ namespace Kite {
             }
         }
 
+        if (outConfig.NormalizeLegacyBurst() && outDiagnostics) {
+            outDiagnostics->push_back({
+                VFXDiagnosticSeverity::Warning,
+                "VFX_LEGACY_BURST_NORMALIZED",
+                "Config.burstCount",
+                "Legacy burstCount > 0 with burstInterval == 0 auto-normalized to an explicit t=0 Burst block."
+            });
+        }
+
         std::stable_sort(outConfig.ColorOverLifetime.ColorKeys.begin(),
                          outConfig.ColorOverLifetime.ColorKeys.end(),
                          [](const auto& a, const auto& b) { return a.Time < b.Time; });

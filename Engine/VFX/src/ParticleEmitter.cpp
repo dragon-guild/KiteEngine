@@ -428,6 +428,148 @@ namespace Kite {
         return cfg;
     }
 
+    bool ParticleEmitterConfig::NormalizeLegacyBurst() {
+        if (BurstCount > 0u && BurstInterval == 0.0f && Bursts.empty()) {
+            ParticleBurst b;
+            b.Time = 0.0f;
+            b.MinCount = BurstCount;
+            b.MaxCount = BurstCount;
+            b.Cycles = 1u;
+            b.Interval = 0.0f;
+            b.Probability = 1.0f;
+            b.Reset();
+            Bursts.push_back(b);
+            BurstCount = 0u;
+            return true;
+        }
+        return false;
+    }
+
+    ParticleEmitterConfig ParticleEmitterConfig::CreateMuzzleFlash() {
+        ParticleEmitterConfig cfg;
+        cfg.Name = "MuzzleFlash";
+        cfg.EmissionRate = 0.0f;
+        cfg.MaxParticles = 32;
+        cfg.Duration = 0.35f;
+        cfg.Looping = false;
+        cfg.PlayOnAwake = true;
+        cfg.Bursts.push_back({0.0f, 8u, 10u, 1u, 0.0f, 1.0f});
+        cfg.Lifetime = FloatRange(0.05f, 0.12f);
+        cfg.InitialSpeed = FloatRange(6.0f, 14.0f);
+        cfg.GravityModifier = 0.0f;
+        cfg.Drag = 2.0f;
+        cfg.StartSize = FloatRange(0.35f, 0.75f);
+        cfg.EndSize = FloatRange(0.10f, 0.25f);
+        cfg.ColorOverLifetime = ColorGradient(
+            glm::vec4(1.0f, 0.85f, 0.45f, 1.0f),
+            glm::vec4(1.0f, 0.35f, 0.05f, 0.0f));
+        cfg.BlendMode = ParticleBlendMode::Additive;
+        cfg.ShadingModel = ParticleShadingModel::Unlit;
+        cfg.LightingEnabled = false;
+        cfg.ReceiveShadows = false;
+        cfg.Orientation = ParticleOrientation::CameraFacing;
+        cfg.SoftnessDistance = 0.15f;
+        cfg.Shape.Type = ParticleEmitterShapeType::Cone;
+        cfg.Shape.ConeAngle = 0.35f;
+        cfg.Shape.Radius = 0.05f;
+        cfg.Shape.Direction = glm::vec3(0.0f, 0.0f, 1.0f);
+        return cfg;
+    }
+
+    ParticleEmitterConfig ParticleEmitterConfig::CreateExplosion() {
+        ParticleEmitterConfig cfg;
+        cfg.Name = "Explosion";
+        cfg.EmissionRate = 0.0f;
+        cfg.MaxParticles = 256;
+        cfg.Duration = 2.5f;
+        cfg.Looping = false;
+        cfg.PlayOnAwake = true;
+        cfg.Bursts.push_back({0.0f, 40u, 56u, 1u, 0.0f, 1.0f});
+        cfg.Lifetime = FloatRange(0.8f, 1.8f);
+        cfg.InitialSpeed = FloatRange(3.0f, 9.0f);
+        cfg.GravityModifier = -0.15f;
+        cfg.Drag = 1.6f;
+        cfg.StartSize = FloatRange(0.8f, 1.5f);
+        cfg.EndSize = FloatRange(2.8f, 4.5f);
+        cfg.ColorOverLifetime = ColorGradient(
+            glm::vec4(1.0f, 0.65f, 0.2f, 1.0f),
+            glm::vec4(0.18f, 0.16f, 0.15f, 0.0f));
+        cfg.BlendMode = ParticleBlendMode::AlphaBlend;
+        cfg.ShadingModel = ParticleShadingModel::VolumetricWrap;
+        cfg.LightingEnabled = true;
+        cfg.ReceiveShadows = true;
+        cfg.ShadowStrength = 0.85f;
+        cfg.VolumetricSoftness = 1.0f;
+        cfg.SoftnessDistance = 0.6f;
+        cfg.Shape.Type = ParticleEmitterShapeType::Sphere;
+        cfg.Shape.Radius = 0.35f;
+        return cfg;
+    }
+
+    ParticleEmitterConfig ParticleEmitterConfig::CreateFireAndSmoke() {
+        ParticleEmitterConfig cfg = CreateSmoke(glm::vec3(0.32f, 0.28f, 0.26f));
+        cfg.Name = "FireAndSmoke";
+        cfg.EmissionRate = 48.0f;
+        cfg.MaxParticles = 1024;
+        cfg.Lifetime = FloatRange(1.2f, 2.6f);
+        cfg.InitialSpeed = FloatRange(1.2f, 2.8f);
+        cfg.Buoyancy = 2.2f;
+        cfg.StartSize = FloatRange(0.5f, 0.9f);
+        cfg.EndSize = FloatRange(2.0f, 3.2f);
+        cfg.ColorOverLifetime = ColorGradient(
+            glm::vec4(1.0f, 0.52f, 0.12f, 0.95f),
+            glm::vec4(0.18f, 0.18f, 0.18f, 0.0f));
+        cfg.BlendMode = ParticleBlendMode::AlphaBlend;
+        cfg.ShadingModel = ParticleShadingModel::VolumetricWrap;
+        cfg.LightingEnabled = true;
+        cfg.ReceiveShadows = true;
+        cfg.ShadowStrength = 0.9f;
+        cfg.VolumetricSoftness = 1.2f;
+        cfg.SoftnessDistance = 0.5f;
+        return cfg;
+    }
+
+    ParticleEmitterConfig ParticleEmitterConfig::CreateShockwave() {
+        ParticleEmitterConfig cfg;
+        cfg.Name = "Shockwave";
+        cfg.EmissionRate = 0.0f;
+        cfg.MaxParticles = 8;
+        cfg.Duration = 0.6f;
+        cfg.Looping = false;
+        cfg.PlayOnAwake = true;
+        cfg.Bursts.push_back({0.0f, 1u, 1u, 1u, 0.0f, 1.0f});
+        cfg.Lifetime = FloatRange(0.35f, 0.45f);
+        cfg.InitialSpeed = FloatRange(0.0f, 0.0f);
+        cfg.Drag = 0.0f;
+        cfg.StartSize = FloatRange(0.6f, 0.6f);
+        cfg.EndSize = FloatRange(8.5f, 8.5f);
+        cfg.ColorOverLifetime = ColorGradient(
+            glm::vec4(1.0f, 1.0f, 1.0f, 0.85f),
+            glm::vec4(1.0f, 1.0f, 1.0f, 0.0f));
+        cfg.BlendMode = ParticleBlendMode::AlphaBlend;
+        cfg.ShadingModel = ParticleShadingModel::Unlit;
+        cfg.LightingEnabled = false;
+        cfg.ReceiveShadows = false;
+        cfg.HeatDistortionEnabled = true;
+        cfg.DistortionStrength = 0.12f;
+        cfg.SoftnessDistance = 0.3f;
+        return cfg;
+    }
+
+    ParticleEmitterConfig ParticleEmitterConfig::CreateDust() {
+        ParticleEmitterConfig cfg = CreateDustTrail();
+        cfg.Name = "Dust";
+        cfg.EmissionRate = 30.0f;
+        cfg.MaxParticles = 512;
+        cfg.ReceiveShadows = true;
+        cfg.ShadowStrength = 0.85f;
+        cfg.VolumetricSoftness = 1.0f;
+        cfg.SoftnessDistance = 0.45f;
+        cfg.ShadingModel = ParticleShadingModel::VolumetricWrap;
+        cfg.LightingEnabled = true;
+        return cfg;
+    }
+
     ParticleEmitterConfig ParticleEmitterConfig::CreateTireBurnout() {
         ParticleEmitterConfig cfg;
         cfg.Name = "TireBurnoutEmitter";

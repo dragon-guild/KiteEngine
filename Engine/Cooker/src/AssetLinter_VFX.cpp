@@ -203,6 +203,16 @@ void ValidateM39VFXAssets(const CookSnapshot& snapshot,
             });
             continue;
         }
+        // V005: Surface auto-normalized legacy burstCount > 0 && burstInterval == 0 diagnostics
+        for (const auto& pd : parseDiags) {
+            if (pd.Code == "VFX_LEGACY_BURST_NORMALIZED") {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Warning, "V005",
+                    file.RelativePath, pd.PropertyPath.empty() ? "Config.burstCount" : pd.PropertyPath,
+                    file.RelativePath, pd.Message, prov
+                });
+            }
+        }
 
         // V001: Conservative bounds + aggregate GPU simulation pool VRAM cap
         const bool validBounds = IsValidLocalBounds(def.BoundsMin, def.BoundsMax);
@@ -409,6 +419,79 @@ void ValidateM39VFXAssets(const CookSnapshot& snapshot,
                 }
                 totalParticleLightsBudget += em.Config.ParticleLight.MaxLightsPerEmitter;
             }
+
+            // V005: Legacy BurstCount > 0 && BurstInterval == 0 ambiguity
+            if (em.Config.BurstCount > 0u && em.Config.BurstInterval == 0.0f && em.Config.Bursts.empty()) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    CookGraphDiagnosticSeverity::Warning, "V005",
+                    file.RelativePath, emPrefix + ".Config.burstCount", em.Id,
+                    "Legacy burstCount > 0 with burstInterval == 0 is ambiguous; migrate to an explicit Burst { time: 0.0 } block",
+                    prov
+                });
+            }
+
+            // V006: MaterialGraph missing Particles usage or surfaceType/blendMode mismatch
+            if (!em.Resources.MaterialPath.empty()) {
+                if (const CookSnapshotFile* matFile = ResolveSnapshotFile(snapshot, em.Resources.MaterialPath, ownerDirRel)) {
+                    const std::string matText = FileSystem::ReadTextFile(matFile->AbsolutePath);
+                    if (matText.find("type: \"Graph\"") != std::string::npos || matText.find("MaterialGraph {") != std::string::npos) {
+                        AssetDocument matDoc;
+                        if (AssetDSL::ParseSource(matText, matDoc) && matDoc.IsValid() && matDoc.Root) {
+                            const std::string surfType = matDoc.Root->GetString("surfaceType", "");
+                            const bool hasUsageList = (matText.find("usage:") != std::string::npos) || (matText.find("Usage:") != std::string::npos);
+                            if (hasUsageList && matText.find("Particles") == std::string::npos) {
+                                outDiagnostics.push_back(CookGraphDiagnostic{
+                                    CookGraphDiagnosticSeverity::Warning, "V006",
+                                    file.RelativePath, emPrefix + ".materialRef", em.Resources.MaterialPath,
+                                    "MaterialGraph defines explicit usage list without 'Particles'; emitter will fall back to native uber shader",
+                                    prov
+                                });
+                            }
+                            const bool blendMismatch =
+                                (surfType == "Additive" && em.Config.BlendMode != ParticleBlendMode::Additive) ||
+                                ((surfType == "Cutout" || surfType == "Opaque") && em.Config.BlendMode != ParticleBlendMode::Cutout) ||
+                                (surfType == "Transparent" && (em.Config.BlendMode == ParticleBlendMode::Additive || em.Config.BlendMode == ParticleBlendMode::Cutout));
+                            if (blendMismatch) {
+                                outDiagnostics.push_back(CookGraphDiagnostic{
+                                    CookGraphDiagnosticSeverity::Warning, "V006",
+                                    file.RelativePath, emPrefix + ".materialRef", em.Resources.MaterialPath,
+                                    "MaterialGraph surfaceType '" + surfType + "' conflicts with emitter blendMode",
+                                    prov
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // V007: SixPointLightmap missing +XYZ / -XYZ maps
+            if (em.Config.ShadingModel == ParticleShadingModel::SixPointLightmap) {
+                if (em.Resources.SixPointPosMapPath.empty() || em.Resources.SixPointNegMapPath.empty()) {
+                    outDiagnostics.push_back(CookGraphDiagnostic{
+                        CookGraphDiagnosticSeverity::Warning, "V007",
+                        file.RelativePath, emPrefix + ".SixPointLightmap", em.Id,
+                        "SixPointLightmap shading requires both sixPointPosMapRef (+XYZ) and sixPointNegMapRef (-XYZ)",
+                        prov
+                    });
+                } else {
+                    if (!ResolveSnapshotFile(snapshot, em.Resources.SixPointPosMapPath, ownerDirRel)) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "V007",
+                            file.RelativePath, emPrefix + ".sixPointPosMapRef", em.Resources.SixPointPosMapPath,
+                            "SixPointLightmap +XYZ map not found: '" + em.Resources.SixPointPosMapPath + "'",
+                            prov
+                        });
+                    }
+                    if (!ResolveSnapshotFile(snapshot, em.Resources.SixPointNegMapPath, ownerDirRel)) {
+                        outDiagnostics.push_back(CookGraphDiagnostic{
+                            CookGraphDiagnosticSeverity::Error, "V007",
+                            file.RelativePath, emPrefix + ".sixPointNegMapRef", em.Resources.SixPointNegMapPath,
+                            "SixPointLightmap -XYZ map not found: '" + em.Resources.SixPointNegMapPath + "'",
+                            prov
+                        });
+                    }
+                }
+            }
         }
 
         if (totalParticleLightsBudget > kVFXMaxParticleLightsPerFrame) {
@@ -429,6 +512,22 @@ void ValidateM39VFXAssets(const CookSnapshot& snapshot,
                     CookGraphDiagnosticSeverity::Error, "V004",
                     file.RelativePath, "Effect.SubEmitters", file.RelativePath,
                     err, prov
+                });
+            }
+        }
+    }
+
+    // V008: VolumeSequence (.kitevol) budget check (expanded in M69-D1 with brick/header validation)
+    for (const auto& f : snapshot.Files) {
+        if (LowerAscii(PathToUtf8(PathFromUtf8(f.RelativePath).extension())) == ".kitevol") {
+            std::error_code ec;
+            const uint64_t bytes = std::filesystem::file_size(f.AbsolutePath, ec);
+            if (!ec && bytes > 64ull * 1024ull * 1024ull) {
+                outDiagnostics.push_back(CookGraphDiagnostic{
+                    isShippingProfile ? CookGraphDiagnosticSeverity::Error : CookGraphDiagnosticSeverity::Warning,
+                    "V008", f.RelativePath, "VolumeSequence.Size", f.RelativePath,
+                    "Sparse 3D volume .kitevol payload exceeds 64 MB budget",
+                    findProv(NormKey(f.RelativePath), f.RelativePath)
                 });
             }
         }
