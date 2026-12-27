@@ -180,7 +180,7 @@ void ExtractDestructibleChunks(const Scene& scene,
                                const PresentationMotionResolver& motionResolver,
                                RenderWorld& world) {
     const auto& dsys = scene.GetDestructionSystem();
-    if (dsys.GetActiveFracturedEntityCount() == 0u) return; // Zero overhead when no destructible is fractured
+    if (!dsys.HasAnyActiveDraws()) return; // Zero overhead when no destructible is fractured or previewed
 
     std::vector<DestructibleChunkDrawInstance> draws;
     draws.reserve(64u);

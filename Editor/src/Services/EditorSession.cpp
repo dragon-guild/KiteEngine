@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "EditorServicePreamble.hpp"
+#include <Kite/SceneDestructionSystem.hpp>
 #include "WorldRegionSession.hpp"
 #include <Kite/DefaultLightingPreset.hpp>
 
@@ -880,6 +881,13 @@ void EditorLayer::ApplyProjectPhysicsSettingsToEditor() {
         : Kite::ProjectPhysicsSettings{};
     m_SimulationDriver.GetClock().SetFixedTimestep(ps.FixedTimestep);
     m_SimulationDriver.GetClock().SetMaxFixedSubsteps(ps.MaxFixedSubsteps);
+    if (m_Scene) {
+        auto cfg = m_Scene->GetDestructionSystem().GetPoolConfig();
+        cfg.MaxActiveDebrisBodies = ps.MaxActiveDebrisBodies;
+        cfg.MaxDebrisLifetimeSec = ps.MaxDebrisLifetimeSec;
+        cfg.DebrisFadeOutSec = ps.DebrisFadeOutSec;
+        m_Scene->GetDestructionSystem().SetPoolConfig(cfg);
+    }
     if (m_PhysicsScene) {
         m_PhysicsScene->SetGravity(ps.Gravity);
         if (activeProj) {

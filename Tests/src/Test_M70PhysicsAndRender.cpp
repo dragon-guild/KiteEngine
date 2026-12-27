@@ -223,11 +223,19 @@ namespace {
             ok &= Check(dcB.IsChunkDestroyed(i) == dcA.IsChunkDestroyed(i), "DestroyedChunkBits mismatch at chunk " + std::to_string(i));
         }
 
+        const uint64_t vfxChips = dsysA.GetTotalVfxChipsSpawned();
+        const size_t scorchCount = dsysA.GetActiveScorchDecalCount();
+        ok &= Check(vfxChips >= 50u, "Impact must spawn >= 50 VFX mesh micro-debris chips automatically");
+        ok &= Check(scorchCount > 0u && scorchCount <= 16u, "Impact must spawn bounded scorch DecalVolumeComponent (1..16)");
+
         dsysA.Clear(&physA);
         dsysB.Clear(&physB);
+        ok &= Check(dsysA.GetActiveScorchDecalCount() == 0u, "Clear() must remove transient scorch decals");
         std::cout << "[Metric] CPU recycled=" << dsysA.GetTotalRecycledBodies()
                   << " audioTrig=" << dsysA.GetTotalAudioTriggers()
                   << " audioThrottled=" << dsysA.GetTotalAudioThrottled()
+                  << " vfxChips=" << vfxChips
+                  << " scorchDecals=" << scorchCount
                   << " maskBytes=" << maskBytes.size() << " ratioA=" << ratioA << "\n";
         return ok;
     }

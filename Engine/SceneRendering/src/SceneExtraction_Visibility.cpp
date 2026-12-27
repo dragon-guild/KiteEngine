@@ -14,6 +14,7 @@
 
 #include "SceneExtraction_Visibility.hpp"
 #include <Kite/Scene.hpp>
+#include <Kite/SceneDestructionSystem.hpp>
 #include <Kite/MeshCulling.hpp>
 #include <Kite/RHI/RHIMaterial.hpp>
 #include <Kite/SceneRenderSettings.hpp>
@@ -28,7 +29,9 @@ namespace Kite::Detail::SceneExtract {
 
     bool MeshVisibilityQuery::Eligible(entt::entity e, const MeshInstance3D& mesh) const {
         if (mesh.AssetPath.empty() && !mesh.RHIMeshAsset && !mesh.Source) return false;
-        if (m_HasDestructibleComp && m_DestructibleStorage->contains(e) && m_DestructibleStorage->get(e).IsFractured) {
+        if (m_HasDestructibleComp && m_DestructibleStorage->contains(e) &&
+            (m_DestructibleStorage->get(e).IsFractured ||
+             (m_Motion.ScenePtr && m_Motion.ScenePtr->GetDestructionSystem().HasActivePreview(e)))) {
             return false;
         }
         if (m_HasStateComp && m_StateStorage->contains(e) && !m_StateStorage->get(e).IsVisibleInView(m_Gameplay)) {

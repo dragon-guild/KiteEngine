@@ -845,4 +845,100 @@ namespace Kite {
         return burstCount;
     }
 
+    uint32_t SceneVFXSystem::TriggerDestructionDebrisBurst(
+        const glm::vec3& worldPos,
+        const glm::vec3& worldDir,
+        float impulse,
+        uint32_t chipCount,
+        PhysicsScene* physicsScene) {
+        auto* inst = GetInstance(m_DestructionDebrisPoolHandle);
+        if (!inst || inst->Emitters.empty()) {
+            ParticleEffectDefinition def;
+            def.Name = "M70_DestructionDebrisPool";
+            def.SchemaVersion = 3u;
+            def.Looping = true;
+            def.Duration = 60.0f;
+            def.SignificancePolicy = VFXSignificancePolicy::Cosmetic;
+            def.OffscreenPolicy = VFXOffscreenPolicy::SleepAfterDrain;
+
+            // Emitter 0: Concrete micro-debris mesh chips (50-150 chips per impact)
+            EmitterDefinition chipEm;
+            chipEm.Id = GenerateUniqueEmitterId("destruction_chips");
+            chipEm.Name = "ConcreteChips";
+            chipEm.Enabled = true;
+            chipEm.TriggerOnly = false;
+            chipEm.RequestedRoute = VFXExecutionRoute::CPU;
+            chipEm.OutputKind = VFXOutputKind::Mesh;
+            chipEm.MeshRef = "builtin://cube";
+            chipEm.Config = ParticleEmitterConfig::CreateDustTrail();
+            chipEm.Config.Name = "ConcreteChips";
+            chipEm.Config.EmissionRate = 0.0f;
+            chipEm.Config.BurstCount = 0u;
+            chipEm.Config.BurstInterval = 0.0f;
+            chipEm.Config.MaxParticles = 1024u;
+            chipEm.Config.Looping = true;
+            chipEm.Config.PlayOnAwake = true;
+            chipEm.Config.Lifetime = { 0.7f, 1.8f };
+            chipEm.Config.InitialSpeed = { 3.0f, std::clamp(8.0f + impulse * 0.2f, 8.0f, 18.0f) };
+            chipEm.Config.GravityModifier = 1.4f;
+            chipEm.Config.Drag = 0.35f;
+            chipEm.Config.StartSize = { 0.06f, 0.16f };
+            chipEm.Config.EndSize = { 0.03f, 0.09f };
+            chipEm.Config.StartColor = glm::vec4(0.54f, 0.52f, 0.49f, 1.0f);
+            chipEm.Config.SimulationSpace = ParticleSimulationSpace::World;
+            chipEm.Config.Shape.Type = ParticleEmitterShapeType::Hemisphere;
+            chipEm.Config.Shape.Radius = 0.35f;
+            def.Emitters.push_back(std::move(chipEm));
+
+            // Emitter 1: Expanding dust puff billboards
+            EmitterDefinition dustEm;
+            dustEm.Id = GenerateUniqueEmitterId("destruction_dust");
+            dustEm.Name = "ConcreteDust";
+            dustEm.Enabled = true;
+            dustEm.TriggerOnly = false;
+            dustEm.RequestedRoute = VFXExecutionRoute::CPU;
+            dustEm.OutputKind = VFXOutputKind::Billboard;
+            dustEm.Config = ParticleEmitterConfig::CreateDustTrail();
+            dustEm.Config.Name = "ConcreteDust";
+            dustEm.Config.EmissionRate = 0.0f;
+            dustEm.Config.BurstCount = 0u;
+            dustEm.Config.BurstInterval = 0.0f;
+            dustEm.Config.MaxParticles = 512u;
+            dustEm.Config.Looping = true;
+            dustEm.Config.PlayOnAwake = true;
+            dustEm.Config.Lifetime = { 0.5f, 1.3f };
+            dustEm.Config.InitialSpeed = { 1.0f, 4.5f };
+            dustEm.Config.GravityModifier = 0.15f;
+            dustEm.Config.Drag = 1.2f;
+            dustEm.Config.StartSize = { 0.35f, 0.75f };
+            dustEm.Config.EndSize = { 1.2f, 2.4f };
+            dustEm.Config.StartColor = glm::vec4(0.68f, 0.65f, 0.60f, 0.75f);
+            dustEm.Config.SimulationSpace = ParticleSimulationSpace::World;
+            dustEm.Config.Shape.Type = ParticleEmitterShapeType::Sphere;
+            dustEm.Config.Shape.Radius = 0.45f;
+            def.Emitters.push_back(std::move(dustEm));
+
+            m_DestructionDebrisPoolHandle = SpawnTransientEffect(
+                def, nullptr, worldPos, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f),
+                11, 2026u, physicsScene, 0ull);
+            inst = GetInstance(m_DestructionDebrisPoolHandle);
+            if (!inst || inst->Emitters.empty()) {
+                return 0u;
+            }
+        }
+
+        glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+        const float dLen = glm::length(worldDir);
+        if (std::isfinite(dLen) && dLen > 1e-4f) {
+            const glm::vec3 fwd = glm::normalize(worldDir);
+            const glm::vec3 up = (std::abs(fwd.y) < 0.99f) ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+            rot = glm::quatLookAt(fwd, up);
+        }
+        const uint32_t clampedChips = std::clamp(chipCount, 50u, 150u);
+        inst->LastWorldPosition = worldPos;
+        EmitBurst(m_DestructionDebrisPoolHandle, clampedChips, worldPos, rot);
+        UpdateInstanceWorldBounds(*inst);
+        return clampedChips;
+    }
+
 } // namespace Kite

@@ -849,6 +849,22 @@ void EditorLayer::RenderProjectPhysicsSettingsUI() {
         ImGui::TextDisabled(Kite::PhysicsScene::IsDoublePrecisionEnabled() ? "[Float64 Build]" : "[Float32 Build]");
 
         ImGui::Spacing();
+        ImGui::SeparatorText("Destruction Debris Pool (M70)");
+        int maxDebris = static_cast<int>(ps.MaxActiveDebrisBodies);
+        if (ImGui::SliderInt("Max Active Debris Bodies##ProjPhysMaxDebris", &maxDebris, 16, 1024)) {
+            ps.MaxActiveDebrisBodies = static_cast<Kite::u32>(std::clamp(maxDebris, 16, 1024));
+            changed = true;
+        }
+        if (ImGui::DragFloat("Debris Lifetime (s)##ProjPhysDebrisLife", &ps.MaxDebrisLifetimeSec, 0.25f, 1.0f, 120.0f, "%.1f s")) {
+            ps.MaxDebrisLifetimeSec = std::clamp(ps.MaxDebrisLifetimeSec, 1.0f, 120.0f);
+            changed = true;
+        }
+        if (ImGui::DragFloat("Debris Fade Out (s)##ProjPhysDebrisFade", &ps.DebrisFadeOutSec, 0.1f, 0.1f, 15.0f, "%.1f s")) {
+            ps.DebrisFadeOutSec = std::clamp(ps.DebrisFadeOutSec, 0.1f, 15.0f);
+            changed = true;
+        }
+
+        ImGui::Spacing();
         if (ImGui::Button("Reset Physics Defaults##ProjResetPhys")) {
             ResetPhysicsDefaults();
             changed = true;

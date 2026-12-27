@@ -14,6 +14,7 @@
 
 #include <Kite/SceneDestructionSystem.hpp>
 #include <Kite/AudioComponents.hpp>
+#include <Kite/DecalComponents.hpp>
 #include <Kite/DestructibleComponent.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/FileSystem.hpp>
@@ -21,6 +22,7 @@
 #include <Kite/PhysicsComponents.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneVFXSystem.hpp>
 
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -74,19 +76,82 @@ void SceneDestructionSystem::RegisterAsset(const std::string& pathKey,
     }
 }
 
+void SceneDestructionSystem::InvalidateAssetCache(const std::string& pathKey) {
+    if (pathKey.empty()) {
+        m_AssetCache.clear();
+        m_PreviewStates.clear();
+    } else {
+        m_AssetCache.erase(pathKey);
+    }
+}
+
+glm::mat4 SceneDestructionSystem::ComputeAssetBaseTransform(const entt::registry& reg,
+                                                            entt::entity entity,
+                                                            const glm::mat4& entityWorldMatrix,
+                                                            const DestructibleMeshData& asset) {
+    if (reg.valid(entity) && reg.all_of<MeshInstance3D>(entity)) {
+        const auto& mc = reg.get<MeshInstance3D>(entity);
+        if (mc.AssetPath == "builtin://cube") {
+            const glm::vec3 assetSize = glm::max(asset.BoundsMax - asset.BoundsMin, glm::vec3(1e-4f));
+            const glm::vec3 assetCenter = 0.5f * (asset.BoundsMin + asset.BoundsMax);
+            const glm::mat4 fit = glm::scale(glm::mat4(1.0f), glm::vec3(1.0f) / assetSize) *
+                                  glm::translate(glm::mat4(1.0f), -assetCenter);
+            return entityWorldMatrix * fit;
+        }
+    }
+    return entityWorldMatrix;
+}
+
 std::shared_ptr<const DestructibleMeshData> SceneDestructionSystem::ResolveAsset(const std::string& pathKey) const {
     if (pathKey.empty()) return nullptr;
     if (const auto it = m_AssetCache.find(pathKey); it != m_AssetCache.end()) {
         return it->second;
     }
-    const std::filesystem::path resolved = FileSystem::ResolveAssetPath(PathFromUtf8(pathKey));
-    if (resolved.empty()) return nullptr;
-    const std::string text = FileSystem::ReadTextFile(resolved);
+
+    const std::filesystem::path logicalPath = PathFromUtf8(pathKey);
+    std::string text;
+    std::filesystem::path fracPath;
+
+    if (FileSystem::IsStrictPackageMode()) {
+        text = FileSystem::ReadTextFile(logicalPath);
+    } else {
+        const std::filesystem::path resolved = FileSystem::ResolveAssetPath(logicalPath);
+        if (!resolved.empty()) {
+            text = FileSystem::ReadTextFile(resolved);
+            fracPath = resolved.parent_path();
+        }
+        if (text.empty()) {
+            text = FileSystem::ReadTextFile(logicalPath);
+            fracPath = logicalPath.parent_path();
+        }
+    }
     if (text.empty()) return nullptr;
+
     auto data = std::make_shared<DestructibleMeshData>();
     if (!data->DeserializeAssetDSL(text)) return nullptr;
-    const std::filesystem::path fracPath = resolved.parent_path() / PathFromUtf8(data->FracBinPath);
-    if (!data->LoadFracBin(fracPath)) return nullptr;
+    if (data->FracBinPath.empty()) return nullptr;
+
+    const std::filesystem::path fracRel = FileSystem::IsStrictPackageMode()
+        ? (logicalPath.parent_path() / PathFromUtf8(data->FracBinPath)).lexically_normal()
+        : (fracPath / PathFromUtf8(data->FracBinPath)).lexically_normal();
+
+    bool loaded = false;
+    if (FileSystem::IsStrictPackageMode()) {
+        const auto bytes = FileSystem::ReadBinaryFile(fracRel);
+        if (!bytes.empty()) {
+            loaded = data->DeserializeFracBinFromBytes(bytes.data(), bytes.size());
+        }
+    } else {
+        loaded = data->LoadFracBin(fracRel);
+        if (!loaded) {
+            const auto bytes = FileSystem::ReadBinaryFile((logicalPath.parent_path() / PathFromUtf8(data->FracBinPath)).lexically_normal());
+            if (!bytes.empty()) {
+                loaded = data->DeserializeFracBinFromBytes(bytes.data(), bytes.size());
+            }
+        }
+    }
+    if (!loaded) return nullptr;
+
     const_cast<SceneDestructionSystem*>(this)->m_AssetCache[pathKey] = data;
     return data;
 }
@@ -117,11 +182,12 @@ bool SceneDestructionSystem::EnsureFractured(Scene& scene, PhysicsScene* physics
     const auto asset = ResolveAsset(dc.DestructibleAssetPath);
     if (!asset || asset->Chunks.empty()) return false;
 
+    m_BoundScene = &scene;
     const auto& tc = reg.get<TransformComponent>(entity);
     ActiveEntityState state;
     state.Asset = asset;
-    state.BaseWorldTransform = tc.WorldMatrix;
-    DecomposeTRS(tc.WorldMatrix, state.BaseWorldPos, state.BaseWorldRot, state.BaseWorldScale);
+    state.BaseWorldTransform = ComputeAssetBaseTransform(reg, entity, tc.WorldMatrix, *asset);
+    DecomposeTRS(state.BaseWorldTransform, state.BaseWorldPos, state.BaseWorldRot, state.BaseWorldScale);
 
     const size_t chunkCount = asset->Chunks.size();
     const size_t edgeCount = asset->Graph.GetEdgeCount();
@@ -311,13 +377,15 @@ bool SceneDestructionSystem::ApplyPointDamage(Scene& scene,
         RunConnectivityBFSAndDetach(scene, physicsScene, entity, state, worldPoint, worldDir, impulse);
         const bool audioOk = TryEmitAudioBurst();
         if (dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
+            const uint32_t chipCount = std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u);
             UpdateEntityImpactAudioCounters(scene, entity, impulse, audioOk);
+            m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                worldPoint, worldDir, impulse, chipCount, physicsScene);
+            SpawnOrRecycleScorchDecal(scene, worldPoint, worldDir);
             if (m_ImpactCallback) {
                 m_ImpactCallback(DestructionImpactEvent{
                     entity, worldPoint, worldDir, scaledDamage, impulse,
-                    m_LastImpactDetachedCount,
-                    std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u),
-                    audioOk, true
+                    m_LastImpactDetachedCount, chipCount, audioOk, true
                 });
             }
         }
@@ -357,7 +425,8 @@ uint32_t SceneDestructionSystem::ApplyRadialDamage(Scene& scene,
         if (!asset) continue;
 
         const auto& tc = scene.GetRegistry().get<TransformComponent>(e);
-        const glm::vec3 localCenter = glm::vec3(glm::inverse(tc.WorldMatrix) * glm::vec4(worldCenter, 1.0f));
+        const glm::mat4 baseWorld = ComputeAssetBaseTransform(scene.GetRegistry(), e, tc.WorldMatrix, *asset);
+        const glm::vec3 localCenter = glm::vec3(glm::inverse(baseWorld) * glm::vec4(worldCenter, 1.0f));
 
         // Quick bounds check so intact walls outside blast radius incur zero swap cost!
         const glm::vec3 clamped = glm::clamp(localCenter, asset->BoundsMin, asset->BoundsMax);
@@ -404,13 +473,15 @@ uint32_t SceneDestructionSystem::ApplyRadialDamage(Scene& scene,
             totalDetached += m_LastImpactDetachedCount;
             const bool audioOk = TryEmitAudioBurst();
             if (dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
+                const uint32_t chipCount = std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u);
                 UpdateEntityImpactAudioCounters(scene, e, impulse, audioOk);
+                m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                    worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), impulse, chipCount, physicsScene);
+                SpawnOrRecycleScorchDecal(scene, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f));
                 if (m_ImpactCallback) {
                     m_ImpactCallback(DestructionImpactEvent{
                         e, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), scaledDmg, impulse,
-                        m_LastImpactDetachedCount,
-                        std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u),
-                        audioOk, true
+                        m_LastImpactDetachedCount, chipCount, audioOk, true
                     });
                 }
             }
@@ -467,6 +538,90 @@ void SceneDestructionSystem::TeardownEntity(entt::entity entity, PhysicsScene* p
     }
 }
 
+void SceneDestructionSystem::SpawnOrRecycleScorchDecal(Scene& scene,
+                                                       const glm::vec3& worldPoint,
+                                                       const glm::vec3& worldDir) {
+    constexpr size_t kMaxScorchDecals = 16u;
+    m_BoundScene = &scene;
+    auto& reg = scene.GetRegistry();
+
+    entt::entity decalEnt = entt::null;
+    if (m_ScorchDecals.size() >= kMaxScorchDecals) {
+        decalEnt = m_ScorchDecals.front();
+        m_ScorchDecals.pop_front();
+        if (!reg.valid(decalEnt)) {
+            decalEnt = reg.create();
+        }
+    } else {
+        decalEnt = reg.create();
+    }
+
+    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+    const float dLen = glm::length(worldDir);
+    if (std::isfinite(dLen) && dLen > 1e-4f) {
+        const glm::vec3 fwd = glm::normalize(worldDir);
+        const glm::vec3 up = (std::abs(fwd.y) < 0.99f) ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+        rot = glm::quatLookAt(fwd, up);
+    }
+
+    auto& tc = reg.get_or_emplace<TransformComponent>(decalEnt);
+    tc.Translation = worldPoint;
+    tc.Rotation = rot;
+    tc.Scale = glm::vec3(1.0f);
+    tc.WorldMatrix = glm::translate(glm::mat4(1.0f), tc.Translation) * glm::mat4_cast(tc.Rotation);
+
+    auto& dv = reg.get_or_emplace<DecalVolumeComponent>(decalEnt);
+    dv.Enabled = true;
+    dv.BoxExtents = glm::vec3(1.1f, 1.1f, 0.6f);
+    dv.TintColor = glm::vec4(0.08f, 0.07f, 0.06f, 1.0f);
+    dv.Opacity = 0.72f;
+    dv.OverrideRoughness = true;
+    dv.RoughnessOverride = 0.95f;
+    m_ScorchDecals.push_back(decalEnt);
+}
+
+void SceneDestructionSystem::SetPreviewExplodedFactor(Scene& scene, entt::entity entity, float factor) {
+    m_BoundScene = &scene;
+    auto& reg = scene.GetRegistry();
+    if (!reg.valid(entity) || !reg.all_of<DestructibleComponent, TransformComponent>(entity)) return;
+    const float clamped = std::clamp(factor, 0.0f, 1.0f);
+    if (clamped <= 0.001f) {
+        auto it = m_PreviewStates.find(entity);
+        if (it != m_PreviewStates.end()) {
+            it->second.ExplodedFactor = 0.0f;
+            if (!it->second.ShowAnchorBox) m_PreviewStates.erase(it);
+        }
+        return;
+    }
+    const auto& dc = reg.get<DestructibleComponent>(entity);
+    const auto asset = ResolveAsset(dc.DestructibleAssetPath);
+    if (!asset || asset->Chunks.empty()) return;
+    auto& ps = m_PreviewStates[entity];
+    ps.Asset = asset;
+    ps.BaseWorldTransform = ComputeAssetBaseTransform(reg, entity, reg.get<TransformComponent>(entity).WorldMatrix, *asset);
+    ps.ExplodedFactor = clamped;
+}
+
+void SceneDestructionSystem::SetPreviewAnchorBox(entt::entity entity, bool enabled, const glm::vec3& localMin, const glm::vec3& localMax) {
+    if (!enabled) {
+        auto it = m_PreviewStates.find(entity);
+        if (it != m_PreviewStates.end()) {
+            it->second.ShowAnchorBox = false;
+            if (it->second.ExplodedFactor <= 0.001f) m_PreviewStates.erase(it);
+        }
+        return;
+    }
+    auto& ps = m_PreviewStates[entity];
+    ps.ShowAnchorBox = true;
+    ps.AnchorBoxMin = glm::min(localMin, localMax);
+    ps.AnchorBoxMax = glm::max(localMin, localMax);
+}
+
+bool SceneDestructionSystem::HasActivePreview(entt::entity entity) const {
+    const auto it = m_PreviewStates.find(entity);
+    return it != m_PreviewStates.end() && it->second.ExplodedFactor > 0.001f && it->second.Asset != nullptr;
+}
+
 void SceneDestructionSystem::Clear(PhysicsScene* physicsScene) {
     for (size_t i = m_DynamicBodies.size(); i > 0u; --i) {
         DestroyDynamicBodyAt(i - 1u, physicsScene);
@@ -476,13 +631,37 @@ void SceneDestructionSystem::Clear(PhysicsScene* physicsScene) {
             physicsScene->DestroyBody(st.StaticBody);
         }
     }
+    if (m_BoundScene) {
+        auto& reg = m_BoundScene->GetRegistry();
+        for (entt::entity de : m_ScorchDecals) {
+            if (reg.valid(de)) reg.destroy(de);
+        }
+    }
+    m_ScorchDecals.clear();
     m_ActiveEntities.clear();
+    m_PreviewStates.clear();
     m_LastImpactDetachedCount = 0u;
     m_AudioBurstsThisFrame = 0u;
 }
 
 void SceneDestructionSystem::CollectActiveChunkDraws(std::vector<DestructibleChunkDrawInstance>& outDraws,
                                                      PhysicsScene* physicsScene) const {
+    for (const auto& [e, ps] : m_PreviewStates) {
+        if (ps.ExplodedFactor <= 0.001f || !ps.Asset) continue;
+        if (m_ActiveEntities.find(e) != m_ActiveEntities.end()) continue;
+        const glm::vec3 assetCenter = 0.5f * (ps.Asset->BoundsMin + ps.Asset->BoundsMax);
+        const uint32_t extHash = HashPathFNV(ps.Asset->ExteriorMaterialPath);
+        const uint32_t intHash = HashPathFNV(ps.Asset->InteriorMaterialPath);
+        for (uint32_t i = 0; i < static_cast<uint32_t>(ps.Asset->Chunks.size()); ++i) {
+            const auto& c = ps.Asset->Chunks[i];
+            glm::vec3 dir = c.Centroid - assetCenter;
+            const float len = glm::length(dir);
+            dir = (len > 1e-4f) ? (dir / len) : glm::vec3(0.0f, 1.0f, 0.0f);
+            const glm::vec3 offsetPos = c.Centroid + dir * (ps.ExplodedFactor * 1.5f);
+            outDraws.push_back({ ps.Asset.get(), i, ps.BaseWorldTransform * glm::translate(glm::mat4(1.0f), offsetPos), 1.0f, extHash, intHash });
+        }
+    }
+
     for (const auto& [e, st] : m_ActiveEntities) {
         if (!st.Asset) continue;
         const uint32_t extHash = HashPathFNV(st.Asset->ExteriorMaterialPath);
@@ -546,22 +725,14 @@ void SceneDestructionSystem::DrawConnectivityDebug(PhysicsScene& physicsScene, e
             }
         }
     }
-}
-
-    void UpdateEntityImpactAudioCounters(Scene& scene, entt::entity entity, float impulse, bool audioAllowed) {
-        auto& reg = scene.GetRegistry();
-        if (!reg.valid(entity) || !reg.all_of<PhysicsImpactAudioComponent>(entity)) return;
-        auto& iac = reg.get<PhysicsImpactAudioComponent>(entity);
-        if (!iac.Enabled) return;
-        if (!audioAllowed) {
-            ++iac.TotalSuppressedByCooldown;
-            return;
-        }
-        const float norm = (iac.ReferenceImpulse > 1e-4f)
-            ? std::clamp(impulse / iac.ReferenceImpulse, 0.0f, 1.0f)
-            : 1.0f;
-        iac.LastTriggeredVolume = std::clamp(iac.MinVolume + (iac.MaxVolume - iac.MinVolume) * norm, 0.0f, 1.0f);
-        ++iac.TotalTriggeredCount;
+    for (const auto& [e, ps] : m_PreviewStates) {
+        if (filterEntity != entt::null && e != filterEntity) continue;
+        if (!ps.ShowAnchorBox) continue;
+        const glm::vec3 center = 0.5f * (ps.AnchorBoxMin + ps.AnchorBoxMax);
+        const glm::vec3 halfExt = glm::max(0.5f * (ps.AnchorBoxMax - ps.AnchorBoxMin), glm::vec3(0.05f));
+        const glm::vec3 wc = glm::vec3(ps.BaseWorldTransform * glm::vec4(center, 1.0f));
+        physicsScene.DrawDebugBox(wc, halfExt, glm::quat(1, 0, 0, 0), {0.15f, 0.55f, 1.0f, 1.0f});
     }
+}
 
 } // namespace Kite

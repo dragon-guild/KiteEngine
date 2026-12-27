@@ -23,6 +23,7 @@
 #include <Kite/SceneViewDispatcher.hpp>
 #include <Kite/SceneExtraction.hpp>
 #include <Kite/AssetSerializer.hpp>
+#include <Kite/SceneDestructionSystem.hpp>
 #include <Kite/AnimationComponents.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/PhysicsComponents.hpp>
@@ -339,6 +340,14 @@ namespace Kite {
         if (FileSystem::IsStrictPackageMode()) {
             std::string error;
             if (!WorldStream::Mount(*m_Scene, error)) throw std::runtime_error(error);
+        }
+        if (m_Scene && project) {
+            const auto& ps = project->GetConfig().PhysicsSettings;
+            auto dcfg = m_Scene->GetDestructionSystem().GetPoolConfig();
+            dcfg.MaxActiveDebrisBodies = ps.MaxActiveDebrisBodies;
+            dcfg.MaxDebrisLifetimeSec = ps.MaxDebrisLifetimeSec;
+            dcfg.DebrisFadeOutSec = ps.DebrisFadeOutSec;
+            m_Scene->GetDestructionSystem().SetPoolConfig(dcfg);
         }
         m_Scene->OnRuntimeStart(m_PhysicsScene.get());
         if (!m_Scene->IsRuntimeActive()) throw std::runtime_error("Runtime simulation startup failed");
@@ -1021,6 +1030,16 @@ void RuntimeLayer::VerifySimulationContract() {
         if (FileSystem::IsStrictPackageMode()) {
             std::string error;
             if (!WorldStream::Mount(*m_Scene, error)) throw std::runtime_error(error);
+        }
+        if (m_Scene) {
+            if (auto activeProj = Project::GetActive()) {
+                const auto& ps = activeProj->GetConfig().PhysicsSettings;
+                auto dcfg = m_Scene->GetDestructionSystem().GetPoolConfig();
+                dcfg.MaxActiveDebrisBodies = ps.MaxActiveDebrisBodies;
+                dcfg.MaxDebrisLifetimeSec = ps.MaxDebrisLifetimeSec;
+                dcfg.DebrisFadeOutSec = ps.DebrisFadeOutSec;
+                m_Scene->GetDestructionSystem().SetPoolConfig(dcfg);
+            }
         }
         m_Scene->OnRuntimeStart(m_PhysicsScene.get());
         m_SimulationDriver.Reset();

@@ -302,6 +302,13 @@ namespace Kite {
             float scorchOrMudFactor = 0.8f,
             PhysicsScene* physicsScene = nullptr);
 
+        KITE_API uint32_t TriggerDestructionDebrisBurst(
+            const glm::vec3& worldPos,
+            const glm::vec3& worldDir,
+            float impulse,
+            uint32_t chipCount,
+            PhysicsScene* physicsScene = nullptr);
+
         // Helper for intra-effect sub-emitter routing
         KITE_API static void DispatchEffectEvents(std::vector<VFXRuntimeEmitterStack>& stacks,
                                          uint32_t maxEventsPerTick = 500,
@@ -351,6 +358,7 @@ namespace Kite {
         std::vector<VFXRuntimeInstance> m_TransientInstances;
         VFXInstancePool m_TransientPool;
         VFXInstanceHandle m_TerrainDebrisPoolHandle;
+        VFXInstanceHandle m_DestructionDebrisPoolHandle;
         uint32_t m_NextGeneration = 1;
         uint32_t m_MaxSceneCollisionQueriesPerTick = 2048;
         uint64_t m_DroppedCollisionQueries = 0;

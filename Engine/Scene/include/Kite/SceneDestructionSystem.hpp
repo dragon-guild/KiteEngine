@@ -105,6 +105,7 @@ namespace Kite {
 
         // Optional in-memory asset registration (used by tests, editor previews & preloaded caches).
         KITE_API void RegisterAsset(const std::string& pathKey, std::shared_ptr<const DestructibleMeshData> data);
+        KITE_API void InvalidateAssetCache(const std::string& pathKey = "");
         KITE_API std::shared_ptr<const DestructibleMeshData> ResolveAsset(const std::string& pathKey) const;
 
         KITE_API void SetImpactCallback(std::function<void(const DestructionImpactEvent&)> cb) { m_ImpactCallback = std::move(cb); }
@@ -138,18 +139,43 @@ namespace Kite {
         // Telemetry & diagnostics (read by tests and Editor connectivity overlay)
         size_t GetActiveFracturedEntityCount() const { return m_ActiveEntities.size(); }
         size_t GetActiveDebrisBodyCount() const { return m_DynamicBodies.size(); }
+        size_t GetActiveScorchDecalCount() const { return m_ScorchDecals.size(); }
         uint32_t GetLastImpactDetachedCount() const { return m_LastImpactDetachedCount; }
         uint32_t GetTotalAudioTriggers() const { return m_TotalAudioTriggers; }
         uint32_t GetTotalAudioThrottled() const { return m_TotalAudioThrottled; }
         uint32_t GetTotalSubFractures() const { return m_TotalSubFractures; }
         uint32_t GetTotalRecycledBodies() const { return m_TotalRecycledBodies; }
+        uint64_t GetTotalVfxChipsSpawned() const { return m_TotalVfxChipsSpawned; }
         const ActiveEntityState* FindActiveState(entt::entity entity) const;
+
+        // Editor Fracture Tool live preview (Exploded View & Anchor Support box)
+        KITE_API void SetPreviewExplodedFactor(Scene& scene, entt::entity entity, float factor);
+        KITE_API void SetPreviewAnchorBox(entt::entity entity, bool enabled, const glm::vec3& localMin, const glm::vec3& localMax);
+        KITE_API bool HasActivePreview(entt::entity entity) const;
+        bool HasAnyActiveDraws() const { return !m_ActiveEntities.empty() || !m_PreviewStates.empty(); }
 
         // Debug connectivity visualization helper (M70-D0 ShowDestructionConnectivity)
         KITE_API void DrawConnectivityDebug(PhysicsScene& physicsScene, entt::entity filterEntity = entt::null) const;
 
+        // Optional Scene pointer used when Clear() destroys transient scorch decals
+        void BindScene(Scene* scene) noexcept { m_BoundScene = scene; }
+
     private:
+        struct PreviewEntityState {
+            std::shared_ptr<const DestructibleMeshData> Asset;
+            glm::mat4 BaseWorldTransform{1.0f};
+            float ExplodedFactor = 0.0f;
+            bool ShowAnchorBox = false;
+            glm::vec3 AnchorBoxMin{0.0f};
+            glm::vec3 AnchorBoxMax{0.0f};
+        };
+
+        KITE_API static glm::mat4 ComputeAssetBaseTransform(const entt::registry& reg,
+                                                            entt::entity entity,
+                                                            const glm::mat4& entityWorldMatrix,
+                                                            const DestructibleMeshData& asset);
         bool EnsureFractured(Scene& scene, PhysicsScene* physicsScene, entt::entity entity, bool clearDestroyedBits = true);
+        void SpawnOrRecycleScorchDecal(Scene& scene, const glm::vec3& worldPoint, const glm::vec3& worldDir);
         void RunConnectivityBFSAndDetach(Scene& scene,
                                          PhysicsScene* physicsScene,
                                          entt::entity entity,
@@ -175,7 +201,10 @@ namespace Kite {
         DebrisPoolConfig m_PoolConfig{};
         std::unordered_map<std::string, std::shared_ptr<const DestructibleMeshData>> m_AssetCache;
         std::unordered_map<entt::entity, ActiveEntityState> m_ActiveEntities;
+        std::unordered_map<entt::entity, PreviewEntityState> m_PreviewStates;
         std::vector<DynamicBodyEntry> m_DynamicBodies;
+        std::deque<entt::entity> m_ScorchDecals;
+        Scene* m_BoundScene = nullptr;
 
         // Pre-reserved zero-alloc BFS scratch buffers (reused across all impacts)
         std::vector<uint32_t> m_BfsQueue;
@@ -194,6 +223,7 @@ namespace Kite {
         uint32_t m_TotalAudioThrottled = 0u;
         uint32_t m_TotalSubFractures = 0u;
         uint32_t m_TotalRecycledBodies = 0u;
+        uint64_t m_TotalVfxChipsSpawned = 0ull;
     };
 
 } // namespace Kite
