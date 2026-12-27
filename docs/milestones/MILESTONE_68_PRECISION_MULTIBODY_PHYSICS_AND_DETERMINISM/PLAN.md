@@ -1,6 +1,6 @@
 # Milestone 68 — Precision Multibody Physics, Industrial Joints, Simultaneous Articulations & Strict Determinism Plan
 
-- **Status:** Planned (`0/20` checkpoints — `Phase 97.0`–`97.4`, `5` Release Waves / `10` Batches `M68-A0`..`M68-E1` / `20` Atomic Checkpoints `M68-A0.1`..`M68-E1.2`).
+- **Status:** Obsolete (not scheduled — kept for archival reference; `0/20` checkpoints — `Phase 97.0`–`97.4`, `5` Release Waves / `10` Batches `M68-A0`..`M68-E1` / `20` Atomic Checkpoints `M68-A0.1`..`M68-E1.2`).
 - **Prerequisites:** **M22** ([`SimulationScale.hpp`](../../../Engine/PluginSDK/include/Kite/SDK/SimulationScale.hpp)), **M27 / M29D** (`Engine/Physics`, Jolt 5.2, LWC double precision), **M65** ([`Plugin Architecture 2.0`](../MILESTONE_65_PLUGIN_ARCHITECTURE_2_0/PLAN.md)), and optional showcase integration with **M66** ([`Modular Vehicles`](../MILESTONE_66_MODULAR_VEHICLE_AND_CONTRAPTION_SYSTEM/PLAN.md)) & **M67** ([`Aerodynamics & Flight`](../MILESTONE_67_AERODYNAMICS_AND_FLIGHT_SYSTEMS/PLAN.md)).
 - **Scope Split:**
   - **Waves 1–4 (`M68-A0.1`..`M68-D1.2`, `16` checkpoints):** Root [`CMakeLists.txt`](../../../CMakeLists.txt) build-time toggles `KITE_PHYSICS_ENABLE_SIMULATION` (`OFF` zero-code/zero-branch default vs `ON`) & `KITE_PHYSICS_STRICT_FP` (`OFF` default vs `ON`) with compile-time dead-code elimination (`#if KITE_PHYSICS_SIMULATION_ENABLED`) and ABI-stable `OFF`-build stubs; secondary runtime `PhysicsSimulationProfile` + M22 `SimulationTier` auto-LOD; industrial joints (`Gear`, `RackAndPinion`, `Pulley`, `Path`, `Mimic`), SI physical springs, asymmetric drives, opt-in real-time `N`/`N·m` sensors, `SimultaneousDirect` (`fp64` `Block-LDL^T`) & `FeatherstoneABA` articulation solvers, opt-in IEEE-754 strict determinism (`KiteDeterminism.cmake`, `DetMath`, `MXCSR`, `SHA-256` snapshots), `SDK::PhysicsService` v3, Editor Project Settings & Load Tester, `KiteRuntime --sim-profile` / `--headless --sim-hz`, `AssetLinter` `J001`–`J004`, and `KiteCooker physics-verify`.
@@ -51,11 +51,11 @@
 
 | Gate | Target / Command | Status |
 | :--- | :--- | :---: |
-| Industrial Joints, SI Springs & `N`/`N·m` Sensors | `KiteM68IndustrialJointsTests` (Debug & Release, `-L cpu`) | `Planned` |
-| `Block-LDL^T` `10,000:1` Chain & `FeatherstoneABA` | `KiteM68ArticulationSolverTests` (`< 0.1 mm` stretch, `0.0 m` ABA error, `0` allocs) | `Planned` |
-| `OFF`-Build CMake Dead-Code Gate & ABI Parity | `KiteM68DisabledBuildStubTests` (`SIMULATION=OFF`: `0` solver symbols, ABI parity, `<= 1%` `10,000`-body delta) | `Planned` |
-| Bit-Exact IEEE-754 Determinism & `SHA-256` Rollback | `KiteM68DeterminismTests` (`1` vs `8` threads over `10,000` ticks, `<= 1.5 ULP`, `SIMULATION=ON`, `STRICT_FP=ON`) | `Planned` |
-| `PhysicsService` v3, `J001`–`J004` Lint & Fast-Sim Gym | `KiteM68ToolingAndFastSimTests`, `KiteCooker physics-verify`, `--sim-profile`, `--sim-hz=240..1000` (`SIMULATION=ON`) | `Planned` |
-| CMake Matrix (`SIMULATION`, `DOUBLE_PRECISION`, `STRICT_FP`) | Default `OFF` game build + `ON` matrix across `DOUBLE_PRECISION` & `STRICT_FP` (`OFF`/`ON`) | `Planned` |
-| Architecture & TU Hygiene Audit | `python scripts/check_architecture.py` (`0` violations), `Engine/Physics` all files `<= 1,000`L | `Planned` |
-| Interactive Load Tester & Showcase Walkthrough | Manual `Shift+Right-Drag` grabber, `ShowJointForcesAndLimits`, Excavator/Robot/Sling-Load in `KiteEditor` | `Planned` |
+| Industrial Joints, SI Springs & `N`/`N·m` Sensors | `KiteM68IndustrialJointsTests` (Debug & Release, `-L cpu`) | `Obsolete` |
+| `Block-LDL^T` `10,000:1` Chain & `FeatherstoneABA` | `KiteM68ArticulationSolverTests` (`< 0.1 mm` stretch, `0.0 m` ABA error, `0` allocs) | `Obsolete` |
+| `OFF`-Build CMake Dead-Code Gate & ABI Parity | `KiteM68DisabledBuildStubTests` (`SIMULATION=OFF`: `0` solver symbols, ABI parity, `<= 1%` `10,000`-body delta) | `Obsolete` |
+| Bit-Exact IEEE-754 Determinism & `SHA-256` Rollback | `KiteM68DeterminismTests` (`1` vs `8` threads over `10,000` ticks, `<= 1.5 ULP`, `SIMULATION=ON`, `STRICT_FP=ON`) | `Obsolete` |
+| `PhysicsService` v3, `J001`–`J004` Lint & Fast-Sim Gym | `KiteM68ToolingAndFastSimTests`, `KiteCooker physics-verify`, `--sim-profile`, `--sim-hz=240..1000` (`SIMULATION=ON`) | `Obsolete` |
+| CMake Matrix (`SIMULATION`, `DOUBLE_PRECISION`, `STRICT_FP`) | Default `OFF` game build + `ON` matrix across `DOUBLE_PRECISION` & `STRICT_FP` (`OFF`/`ON`) | `Obsolete` |
+| Architecture & TU Hygiene Audit | `python scripts/check_architecture.py` (`0` violations), `Engine/Physics` all files `<= 1,000`L | `Obsolete` |
+| Interactive Load Tester & Showcase Walkthrough | Manual `Shift+Right-Drag` grabber, `ShowJointForcesAndLimits`, Excavator/Robot/Sling-Load in `KiteEditor` | `Obsolete` |
