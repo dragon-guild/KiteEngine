@@ -2156,6 +2156,10 @@ namespace {
                         rgCtx.Curves = &dstReg.Curves;
                         rgCtx.ControlState = evalContext ? evalContext->RigControlState : nullptr;
                         rgCtx.ReadOnlyControlState = rgCtx.ControlState;
+                        const size_t rgIdx = static_cast<size_t>(op.DataIndex);
+                        rgCtx.PersistentSpringStates = (rgIdx < m_RigGraphSpringStates.size())
+                            ? &m_RigGraphSpringStates[rgIdx]
+                            : nullptr;
                         rgCtx.WorldTraceFn = evalContext ? evalContext->RigWorldTrace : RigWorldTraceFn{};
                         rgCtx.SceneEntityLookupFn = evalContext ? evalContext->RigSceneEntityLookup : RigSceneEntityLookupFn{};
                         RigGraphVM::Execute(*rg, rig, dstReg.Pose, scratch.RigScratch, rgCtx);

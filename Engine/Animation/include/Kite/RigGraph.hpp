@@ -395,6 +395,7 @@ namespace Kite {
         std::vector<float>* Curves = nullptr;
         RigControlStateBuffer* ControlState = nullptr;
         const RigControlStateBuffer* ReadOnlyControlState = nullptr;
+        std::vector<RigGraphScratch::SpringBoneState>* PersistentSpringStates = nullptr;
         RigWorldTraceFn WorldTraceFn{};
         RigSceneEntityLookupFn SceneEntityLookupFn{};
     };

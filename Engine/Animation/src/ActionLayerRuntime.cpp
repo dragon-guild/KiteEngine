@@ -37,6 +37,7 @@ namespace Kite {
         m_LayerStates.clear();
         m_LinkedSlotStates.clear();
         m_RuntimeRetargetStates.clear();
+        m_RigGraphSpringStates.clear();
         m_CommittedEvents.clear();
         m_EventsOverflowed = false;
         m_CommittedNotifyStateEvents.clear();
@@ -141,6 +142,11 @@ namespace Kite {
                 rtState.SourceCursors.assign(srcBones, ChannelKeyCursor{});
                 rtState.ExternalSourcePose.Resize(srcBones);
             }
+        }
+        m_RigGraphSpringStates.resize(m_Program->RigGraphs.size());
+        for (size_t rgIdx = 0; rgIdx < m_Program->RigGraphs.size(); ++rgIdx) {
+            const uint32_t springCount = m_Program->RigGraphs[rgIdx] ? m_Program->RigGraphs[rgIdx]->SpringSlotCount : 0u;
+            m_RigGraphSpringStates[rgIdx].assign(springCount, RigGraphScratch::SpringBoneState{});
         }
         InitMontageSlots();
 
@@ -254,6 +260,9 @@ namespace Kite {
             rtState.ClipTime = 0.0;
             rtState.HasExternalSourcePose = false;
             std::fill(rtState.SourceCursors.begin(), rtState.SourceCursors.end(), ChannelKeyCursor{});
+        }
+        for (auto& springVec : m_RigGraphSpringStates) {
+            std::fill(springVec.begin(), springVec.end(), RigGraphScratch::SpringBoneState{});
         }
 
         m_MotionMatchQuery = PoseSearchQuery{};

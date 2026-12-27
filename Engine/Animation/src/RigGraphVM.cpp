@@ -144,6 +144,9 @@ namespace {
 
         scratch.EnsureCapacity(program.RegisterCount, boneCount, program.SpringSlotCount,
                                program.Controls.size(), program.Nulls.size());
+        if (ctx.PersistentSpringStates != nullptr && ctx.PersistentSpringStates->size() < program.SpringSlotCount) {
+            ctx.PersistentSpringStates->resize(program.SpringSlotCount);
+        }
         for (size_t b = 0; b < boneCount; ++b) {
             scratch.SnapshotPose[b] = ioPose.Transforms[b];
         }
@@ -497,8 +500,11 @@ namespace {
                     }
                     const size_t bIdx = static_cast<size_t>(op.BoneIndex);
                     const uint32_t slotIdx = op.Iterations;
-                    if (slotIdx >= scratch.SpringStates.size()) break;
-                    auto& st = scratch.SpringStates[slotIdx];
+                    auto& springStates = (ctx.PersistentSpringStates != nullptr)
+                        ? *ctx.PersistentSpringStates
+                        : scratch.SpringStates;
+                    if (slotIdx >= springStates.size()) break;
+                    auto& st = springStates[slotIdx];
                     const float dt = std::clamp(ctx.FixedDt, 0.0f, 0.05f);
                     const float w = std::clamp(op.Weight, 0.0f, 1.0f);
                     if (op.ScalarA >= 0.5f) {

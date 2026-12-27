@@ -1741,6 +1741,110 @@ namespace {
         }
     }
 
+    void TestMultiActorSpringIsolationSharedScratch() {
+        auto makeSpringActor = [](const char* name, float tipY,
+                                  std::shared_ptr<Skeleton>& outRig,
+                                  std::shared_ptr<RigGraphProgram>& outRg,
+                                  std::shared_ptr<const CompiledControllerProgram>& outProg) -> bool {
+            outRig = std::make_shared<Skeleton>(name);
+            const int root = outRig->AddBone(MakeBone("Root", -1, { 0.0f, 0.0f, 0.0f }));
+            outRig->AddBone(MakeBone("Tip", root, { 0.0f, tipY, 0.0f }));
+            FinalizeBindPose(*outRig);
+
+            RigGraphDefinition rgDef;
+            rgDef.Id = std::string(name) + "_rg";
+            rgDef.Name = std::string(name) + "_rg";
+            RigGraphNodeDefinition sp;
+            sp.Id = "sp_tip";
+            sp.OpCode = RigGraphOpCode::SpringStep;
+            sp.PrimaryBone = "Tip";
+            sp.ScalarA = 1.0f; // model-space spring
+            sp.ScalarC = 0.0f; // goal = current model-space tip position
+            sp.SpringStiffness = 631.65f;
+            sp.SpringDamping = 20.11f;
+            sp.ClampMax = 0.25f;
+            sp.Iterations = 0;
+            sp.Weight = 1.0f;
+            rgDef.Nodes.push_back(sp);
+
+            std::string err;
+            if (!RigGraphProgram::Compile(rgDef, *outRig, outRg, &err) || !outRg) {
+                std::cerr << "  multi-actor spring rg compile err: " << err << "\n";
+                return false;
+            }
+
+            AnimatorControllerDefinition ctrlDef;
+            ctrlDef.Id = std::string(name) + "_ctrl";
+            ctrlDef.Name = std::string(name) + "_ctrl";
+            ctrlDef.PoseGraphNodes.push_back({ "pg_bind", "BindPose", "BindPose", "" });
+            ctrlDef.PoseGraphNodes.push_back({ "pg_rig", "ControlRig", "ExecuteRigGraph", rgDef.Id });
+            ctrlDef.PoseGraphNodes.push_back({ "pg_out", "OutputPose", "OutputPose", "" });
+            ctrlDef.PoseGraphLinks.push_back({ "l1", "pg_bind", "pg_rig", "Input" });
+            ctrlDef.PoseGraphLinks.push_back({ "l2", "pg_rig", "pg_out", "Input" });
+
+            ControllerCompileExtras extras;
+            extras.RigGraphs[rgDef.Id] = outRg;
+            std::unordered_map<std::string, std::shared_ptr<const AnimationClip>> clips;
+            outProg = CompiledControllerProgram::Compile(ctrlDef, outRig, clips, &err, &extras);
+            if (!outProg) {
+                std::cerr << "  multi-actor spring ctrl compile err: " << err << "\n";
+                return false;
+            }
+            return true;
+        };
+
+        std::shared_ptr<Skeleton> rigA, rigB;
+        std::shared_ptr<RigGraphProgram> rgA, rgB;
+        std::shared_ptr<const CompiledControllerProgram> progA, progB;
+        Check(makeSpringActor("SpringActorA", 1.0f, rigA, rgA, progA), "Compile SpringActorA");
+        Check(makeSpringActor("SpringActorB", 10.0f, rigB, rgB, progB), "Compile SpringActorB");
+        if (!progA || !progB) return;
+
+        auto smA = std::make_shared<AnimationStateMachine>("SM_A");
+        smA->BindCompiledProgram(progA);
+        Animator animA(rigA);
+        animA.SetStateMachine(std::move(smA));
+
+        auto smB = std::make_shared<AnimationStateMachine>("SM_B");
+        smB->BindCompiledProgram(progB);
+        Animator animB(rigB);
+        animB.SetStateMachine(std::move(smB));
+
+        // Share ONE PoseEvalScratch across both actors (mirrors SceneAnimationSystem worker scratch pool).
+        PoseEvalScratch sharedScratch;
+        PoseEvalContext ctx;
+        ctx.FixedDt = 1.0f / 60.0f;
+
+        float maxDriftA = 0.0f;
+        float maxDriftB = 0.0f;
+        for (int tick = 0; tick < 20; ++tick) {
+            animA.UpdateAndPrune(1.0f / 60.0f, sharedScratch, 0);
+            animA.ExecuteActiveOps(sharedScratch, 2u, nullptr, &ctx);
+            const glm::vec3 tipA = glm::vec3(animA.GetGlobalMatrices()[1][3]);
+            maxDriftA = std::max(maxDriftA, glm::length(tipA - glm::vec3(0.0f, 1.0f, 0.0f)));
+
+            animB.UpdateAndPrune(1.0f / 60.0f, sharedScratch, 0);
+            animB.ExecuteActiveOps(sharedScratch, 2u, nullptr, &ctx);
+            const glm::vec3 tipB = glm::vec3(animB.GetGlobalMatrices()[1][3]);
+            maxDriftB = std::max(maxDriftB, glm::length(tipB - glm::vec3(0.0f, 10.0f, 0.0f)));
+        }
+
+        Check(maxDriftA < 1e-4f, "SpringActorA isolated from SpringActorB when sharing PoseEvalScratch");
+        Check(maxDriftB < 1e-4f, "SpringActorB isolated from SpringActorA when sharing PoseEvalScratch");
+
+        // Verify Reset() clears persistent spring state cleanly.
+        animA.Reset();
+        animB.Reset();
+        animA.UpdateAndPrune(1.0f / 60.0f, sharedScratch, 0);
+        animA.ExecuteActiveOps(sharedScratch, 2u, nullptr, &ctx);
+        animB.UpdateAndPrune(1.0f / 60.0f, sharedScratch, 0);
+        animB.ExecuteActiveOps(sharedScratch, 2u, nullptr, &ctx);
+        Check(ApproxVec3(glm::vec3(animA.GetGlobalMatrices()[1][3]), glm::vec3(0.0f, 1.0f, 0.0f), 1e-4f),
+              "SpringActorA Tip exact after Reset()");
+        Check(ApproxVec3(glm::vec3(animB.GetGlobalMatrices()[1][3]), glm::vec3(0.0f, 10.0f, 0.0f), 1e-4f),
+              "SpringActorB Tip exact after Reset()");
+    }
+
 } // namespace
 
 int main() {
@@ -1753,6 +1857,7 @@ int main() {
     TestModelSpaceSpringAndScalePreservingParent();
     TestCCDIKWorldTraceAndSceneEntity();
     TestRealMechControlRig();
+    TestMultiActorSpringIsolationSharedScratch();
 
     if (g_Failures != 0) {
         std::cerr << "KiteM57ControlRigRuntimeTests FAILED (" << g_Failures << " failures)\n";

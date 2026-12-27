@@ -964,6 +964,7 @@ namespace Kite {
             AnimationPose ExternalSourcePose;
         };
         std::vector<RuntimeRetargetNodeState> m_RuntimeRetargetStates;
+        std::vector<std::vector<RigGraphScratch::SpringBoneState>> m_RigGraphSpringStates;
 
         PoseSearchQuery m_MotionMatchQuery{};
         bool m_HasMotionMatchQuery = false;
