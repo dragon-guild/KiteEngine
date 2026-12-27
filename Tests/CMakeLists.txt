@@ -1019,6 +1019,33 @@ add_test(
 )
 set_tests_properties(KiteM70ClusterGraphTests PROPERTIES LABELS "cpu;destruction;m70" TIMEOUT 120)
 
+add_executable(KiteM70PhysicsAndRenderTests
+    src/Test_M70PhysicsAndRender.cpp
+)
+target_link_libraries(KiteM70PhysicsAndRenderTests PRIVATE
+    Kite::Engine
+    Kite::Cooker
+)
+target_compile_definitions(KiteM70PhysicsAndRenderTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM70PhysicsAndRenderTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM70PhysicsAndRenderTests PRIVATE /FS)
+endif()
+add_test(
+    NAME KiteM70PhysicsAndRenderTests
+    COMMAND KiteM70PhysicsAndRenderTests
+)
+set_tests_properties(KiteM70PhysicsAndRenderTests PROPERTIES LABELS "cpu;destruction;m70" TIMEOUT 120)
+add_test(
+    NAME KiteM70PhysicsAndRenderTests_GPU
+    COMMAND KiteM70PhysicsAndRenderTests --gpu
+)
+set_tests_properties(KiteM70PhysicsAndRenderTests_GPU PROPERTIES LABELS "gpu;destruction;m70;validation" TIMEOUT 300)
+
 add_executable(KiteM28ContractAndPolicyTests
     src/Test_M28ContractAndPolicy.cpp
 )

@@ -39,7 +39,7 @@ void SceneDestructionSystem::DestroyDynamicBodyAt(size_t index, PhysicsScene* ph
 }
 
 void SceneDestructionSystem::EnforceDebrisPoolCap(PhysicsScene* physicsScene) {
-    const uint32_t cap = std::max(16u, m_PoolConfig.MaxActiveDebrisBodies);
+    const uint32_t cap = std::max(1u, m_PoolConfig.MaxActiveDebrisBodies);
     while (m_DynamicBodies.size() > cap) {
         // FIFO eviction preferring oldest sleeping body first
         size_t evictIdx = 0u;

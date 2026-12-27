@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/SceneDestructionSystem.hpp>
+#include <Kite/AudioComponents.hpp>
 #include <Kite/DestructibleComponent.hpp>
 #include <Kite/Components.hpp>
 #include <Kite/FileSystem.hpp>
@@ -46,6 +47,22 @@ namespace {
         scale.z = std::max(1e-4f, glm::length(glm::vec3(m[2])));
         glm::mat3 rm(glm::vec3(m[0]) / scale.x, glm::vec3(m[1]) / scale.y, glm::vec3(m[2]) / scale.z);
         rot = glm::normalize(glm::quat_cast(rm));
+    }
+
+    void UpdateEntityImpactAudioCounters(Scene& scene, entt::entity entity, float impulse, bool audioAllowed) {
+        auto& reg = scene.GetRegistry();
+        if (!reg.valid(entity) || !reg.all_of<PhysicsImpactAudioComponent>(entity)) return;
+        auto& iac = reg.get<PhysicsImpactAudioComponent>(entity);
+        if (!iac.Enabled) return;
+        if (!audioAllowed) {
+            ++iac.TotalSuppressedByCooldown;
+            return;
+        }
+        const float norm = (iac.ReferenceImpulse > 1e-4f)
+            ? std::clamp(impulse / iac.ReferenceImpulse, 0.0f, 1.0f)
+            : 1.0f;
+        iac.LastTriggeredVolume = std::clamp(iac.MinVolume + (iac.MaxVolume - iac.MinVolume) * norm, 0.0f, 1.0f);
+        ++iac.TotalTriggeredCount;
     }
 
 } // namespace
@@ -91,7 +108,7 @@ bool SceneDestructionSystem::TryEmitAudioBurst() {
     return true;
 }
 
-bool SceneDestructionSystem::EnsureFractured(Scene& scene, PhysicsScene* physicsScene, entt::entity entity) {
+bool SceneDestructionSystem::EnsureFractured(Scene& scene, PhysicsScene* physicsScene, entt::entity entity, bool clearDestroyedBits) {
     if (m_ActiveEntities.find(entity) != m_ActiveEntities.end()) return true;
     auto& reg = scene.GetRegistry();
     if (!reg.valid(entity) || !reg.all_of<DestructibleComponent, TransformComponent>(entity)) return false;
@@ -132,7 +149,11 @@ bool SceneDestructionSystem::EnsureFractured(Scene& scene, PhysicsScene* physics
     state.HidOriginalMesh = true;
 
     dc.IsFractured = true;
-    dc.DestroyedChunkBits.assign((chunkCount + 63u) / 64u, 0ull);
+    if (clearDestroyedBits) {
+        dc.DestroyedChunkBits.assign((chunkCount + 63u) / 64u, 0ull);
+    } else if (dc.DestroyedChunkBits.size() < (chunkCount + 63u) / 64u) {
+        dc.DestroyedChunkBits.resize((chunkCount + 63u) / 64u, 0ull);
+    }
     dc.RuntimeIntactRatio = 1.0f;
 
     m_ActiveEntities.emplace(entity, std::move(state));
@@ -247,7 +268,7 @@ bool SceneDestructionSystem::ApplyPointDamage(Scene& scene,
     if (scaledDamage < dc.ThresholdL0 && m_ActiveEntities.find(entity) == m_ActiveEntities.end()) {
         return false; // Zero undamaged overhead below L0 threshold
     }
-    if (!EnsureFractured(scene, physicsScene, entity)) return false;
+    if (!EnsureFractured(scene, physicsScene, entity, false)) return false;
 
     auto& state = m_ActiveEntities[entity];
     const auto& asset = *state.Asset;
@@ -289,13 +310,16 @@ bool SceneDestructionSystem::ApplyPointDamage(Scene& scene,
         }
         RunConnectivityBFSAndDetach(scene, physicsScene, entity, state, worldPoint, worldDir, impulse);
         const bool audioOk = TryEmitAudioBurst();
-        if (m_ImpactCallback && dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
-            m_ImpactCallback(DestructionImpactEvent{
-                entity, worldPoint, worldDir, scaledDamage, impulse,
-                m_LastImpactDetachedCount,
-                std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u),
-                audioOk, true
-            });
+        if (dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
+            UpdateEntityImpactAudioCounters(scene, entity, impulse, audioOk);
+            if (m_ImpactCallback) {
+                m_ImpactCallback(DestructionImpactEvent{
+                    entity, worldPoint, worldDir, scaledDamage, impulse,
+                    m_LastImpactDetachedCount,
+                    std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u),
+                    audioOk, true
+                });
+            }
         }
         return true;
     }
@@ -379,13 +403,16 @@ uint32_t SceneDestructionSystem::ApplyRadialDamage(Scene& scene,
             RunConnectivityBFSAndDetach(scene, physicsScene, e, state, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), impulse);
             totalDetached += m_LastImpactDetachedCount;
             const bool audioOk = TryEmitAudioBurst();
-            if (m_ImpactCallback && dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
-                m_ImpactCallback(DestructionImpactEvent{
-                    e, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), scaledDmg, impulse,
-                    m_LastImpactDetachedCount,
-                    std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u),
-                    audioOk, true
-                });
+            if (dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
+                UpdateEntityImpactAudioCounters(scene, e, impulse, audioOk);
+                if (m_ImpactCallback) {
+                    m_ImpactCallback(DestructionImpactEvent{
+                        e, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), scaledDmg, impulse,
+                        m_LastImpactDetachedCount,
+                        std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u),
+                        audioOk, true
+                    });
+                }
             }
         }
     }
@@ -412,7 +439,7 @@ bool SceneDestructionSystem::ApplyDestroyedChunkMask(Scene& scene, PhysicsScene*
     bool anyDestroyed = false;
     for (uint64_t w : dc.DestroyedChunkBits) if (w != 0ull) { anyDestroyed = true; break; }
     if (!anyDestroyed) return false;
-    if (!EnsureFractured(scene, physicsScene, entity)) return false;
+    if (!EnsureFractured(scene, physicsScene, entity, false)) return false;
 
     auto& state = m_ActiveEntities[entity];
     const auto& dcRef = reg.get<DestructibleComponent>(entity);
@@ -520,5 +547,21 @@ void SceneDestructionSystem::DrawConnectivityDebug(PhysicsScene& physicsScene, e
         }
     }
 }
+
+    void UpdateEntityImpactAudioCounters(Scene& scene, entt::entity entity, float impulse, bool audioAllowed) {
+        auto& reg = scene.GetRegistry();
+        if (!reg.valid(entity) || !reg.all_of<PhysicsImpactAudioComponent>(entity)) return;
+        auto& iac = reg.get<PhysicsImpactAudioComponent>(entity);
+        if (!iac.Enabled) return;
+        if (!audioAllowed) {
+            ++iac.TotalSuppressedByCooldown;
+            return;
+        }
+        const float norm = (iac.ReferenceImpulse > 1e-4f)
+            ? std::clamp(impulse / iac.ReferenceImpulse, 0.0f, 1.0f)
+            : 1.0f;
+        iac.LastTriggeredVolume = std::clamp(iac.MinVolume + (iac.MaxVolume - iac.MinVolume) * norm, 0.0f, 1.0f);
+        ++iac.TotalTriggeredCount;
+    }
 
 } // namespace Kite

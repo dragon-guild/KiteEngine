@@ -149,7 +149,7 @@ namespace Kite {
         KITE_API void DrawConnectivityDebug(PhysicsScene& physicsScene, entt::entity filterEntity = entt::null) const;
 
     private:
-        bool EnsureFractured(Scene& scene, PhysicsScene* physicsScene, entt::entity entity);
+        bool EnsureFractured(Scene& scene, PhysicsScene* physicsScene, entt::entity entity, bool clearDestroyedBits = true);
         void RunConnectivityBFSAndDetach(Scene& scene,
                                          PhysicsScene* physicsScene,
                                          entt::entity entity,

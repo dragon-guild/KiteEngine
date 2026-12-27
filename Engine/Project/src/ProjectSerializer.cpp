@@ -514,6 +514,15 @@ namespace Kite {
         if (ps.DeterministicSimulation != baseline.DeterministicSimulation) {
             body << "    DeterministicSimulation: " << (ps.DeterministicSimulation ? "true" : "false") << "\n";
         }
+        if (ps.MaxActiveDebrisBodies != baseline.MaxActiveDebrisBodies) {
+            body << "    MaxActiveDebrisBodies: " << ps.MaxActiveDebrisBodies << "\n";
+        }
+        if (FloatDiff(ps.MaxDebrisLifetimeSec, baseline.MaxDebrisLifetimeSec)) {
+            body << "    MaxDebrisLifetimeSec: " << ps.MaxDebrisLifetimeSec << "\n";
+        }
+        if (FloatDiff(ps.DebrisFadeOutSec, baseline.DebrisFadeOutSec)) {
+            body << "    DebrisFadeOutSec: " << ps.DebrisFadeOutSec << "\n";
+        }
 
         const std::string text = body.str();
         if (!text.empty()) {
