@@ -585,7 +585,7 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, const glm::vec3& hi
     const glm::vec3 n = (std::isfinite(nLen) && nLen > 1e-4f) ? (hitNormal / nLen) : glm::vec3(0.0f, 1.0f, 0.0f);
     PlaySoundCue("audio/cues/SC_Cannon_Explosion.kiteasset", pos, std::clamp(scaleMul, 0.8f, 1.25f), 1.0f);
     // M70-E0: Apply radial blast damage to any nearby DestructibleComponent walls/pillars.
-    (void)ApplyDestructibleRadialDamage(pos, 3.2f * scaleMul, 120.0f * scaleMul, 18.0f * scaleMul, 1.0f);
+    (void)ApplyDestructibleRadialDamage(pos, 1.75f * scaleMul, 110.0f * scaleMul, 14.0f * scaleMul, 1.6f);
 
     if (auto* sceneData = GetEntity().GetSceneData()) {
         if (auto* rtScene = sceneData->GetRuntimeScene()) {

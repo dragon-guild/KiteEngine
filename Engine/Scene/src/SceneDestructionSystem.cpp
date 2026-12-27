@@ -469,7 +469,8 @@ uint32_t SceneDestructionSystem::ApplyRadialDamage(Scene& scene,
         }
 
         if (anyEdgeHit) {
-            RunConnectivityBFSAndDetach(scene, physicsScene, e, state, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), impulse);
+            const glm::vec3 fallbackDir = state.BaseWorldRot * glm::vec3(0.0f, 0.0f, 1.0f);
+            RunConnectivityBFSAndDetach(scene, physicsScene, e, state, worldCenter, fallbackDir, impulse);
             totalDetached += m_LastImpactDetachedCount;
             const bool audioOk = TryEmitAudioBurst();
             if (dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {

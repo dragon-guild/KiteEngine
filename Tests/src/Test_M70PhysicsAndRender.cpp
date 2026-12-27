@@ -434,7 +434,39 @@ namespace {
             // Also switch wall translation to bottom-origin to match FractureGenerator bounds [0..3]
             tc.Translation = { 0.0f, 0.0f, 0.0f };
             scene.UpdateWorldTransforms();
-            ok &= Check(captureFrame(res.Breached), std::string(tag) + ": breached capture failed");
+
+            // Regression check: simulate RenderWorker thread where CanCreateResources() is false during extraction.
+            struct DeferGuard {
+                ~DeferGuard() { Kite::SetForceDeferDestructionMeshUploadForTest(false); }
+            };
+            {
+                DeferGuard deferGuard;
+                Kite::ClearDestructionMeshCacheForTest();
+                Kite::SetForceDeferDestructionMeshUploadForTest(true);
+                RenderWorld rw = ExtractRenderWorld(scene, opts);
+                ok &= Check(rw.PendingProceduralResources != nullptr,
+                            std::string(tag) + ": deferred destruction payload missing");
+                ok &= Check(!rw.Meshes.empty(),
+                            std::string(tag) + ": deferred destruction emitted 0 meshes");
+                ok &= Check(ResolveRenderWorldResources(rw) && rw.ErrorMessage.empty(),
+                            std::string(tag) + ": ResolveRenderWorldResources failed for deferred chunks: " + rw.ErrorMessage);
+                size_t destructibleCount = 0u;
+                for (const auto& meshRec : rw.MeshTable) {
+                    if (meshRec.MeshURI.rfind("destructible://", 0u) == 0u) {
+                        ++destructibleCount;
+                        ok &= Check(meshRec.NativeMesh && meshRec.NativeMesh->IsValid() &&
+                                    meshRec.NativeView && meshRec.NativeView->IsValid(),
+                                    std::string(tag) + ": deferred chunk missing native mesh after resolve");
+                    }
+                }
+                ok &= Check(destructibleCount > 0u,
+                            std::string(tag) + ": no destructible:// mesh entries found after deferred resolve");
+                renderer.RenderWorldView(rw, cam, &col, &dep, settings, nullptr, vt, true);
+                ok &= Check(device.WaitIdle() && renderer.WasLastRenderSuccessful(),
+                            std::string(tag) + ": breached deferred render failed");
+                ok &= Check(ReadbackRGBA8(device, col, RHIResourceLayout::ShaderResource, kW, kH, res.Breached),
+                            std::string(tag) + ": breached capture failed");
+            }
 
             const double intactLuma = MeanLuma(res.Intact);
             const double breachLuma = MeanLuma(res.Breached);

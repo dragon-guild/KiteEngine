@@ -215,6 +215,18 @@ namespace Kite::Detail::SceneExtract {
         uint64_t ORMArrayTexId = 0;
     };
 
+    struct PendingDestructionMeshJob {
+        std::uintptr_t AssetKey = 0;
+        uint32_t ChunkIndex = 0;
+        uint32_t MaterialSlot = 0;
+        uint32_t MeshIndex = UINT32_MAX;
+        glm::vec3 LocalMin{ 0.0f };
+        glm::vec3 LocalMax{ 0.0f };
+        std::vector<RHI::RHIVertex3D> Vertices;
+        std::vector<uint32_t> Indices;
+        std::string DebugName;
+    };
+
     struct PendingProceduralExtractionPayload {
         uint64_t DeviceEpoch = 0;
         uint64_t CacheTick = 0;
@@ -223,6 +235,7 @@ namespace Kite::Detail::SceneExtract {
         std::vector<PendingProceduralMeshJob> MeshJobs;
         std::vector<PendingInstancedBatchMeshJob> InstancedBatchMeshJobs;
         std::vector<PendingTerrainClipmapTexBindings> ClipmapTextureBindings;
+        std::vector<PendingDestructionMeshJob> DestructionMeshJobs;
         std::vector<ExtensionVirtualGeometryTile> VGTiles;
         glm::dvec3 VGOriginD{ 0.0 };
         bool HasPendingSplatPool = false;
@@ -314,6 +327,11 @@ namespace Kite::Detail::SceneExtract {
     void ExtractDestructibleChunks(const Scene& scene,
                                    const PresentationMotionResolver& motionResolver,
                                    RenderWorld& world);
+
+    bool SyncCachedDestructionChunkMesh(const PendingDestructionMeshJob& job,
+                                        uint64_t deviceEpoch,
+                                        std::shared_ptr<RHI::RHIMesh>& outMesh,
+                                        std::shared_ptr<const RHI::RHIMeshView>& outView);
 
     void ExtractSkeletalAndVFX(const Scene& scene,
                                const SceneExtractionOptions& options,

@@ -77,6 +77,8 @@ namespace Kite {
 
     KITE_API ProceduralMaterialCacheStats GetProceduralMaterialCacheStats();
     KITE_API void ResetProceduralMaterialCacheForTest();
+    KITE_API void SetForceDeferDestructionMeshUploadForTest(bool enable);
+    KITE_API void ClearDestructionMeshCacheForTest();
 
     struct SceneExtractionScratchStats {
         uint64_t CapacityBytes = 0;

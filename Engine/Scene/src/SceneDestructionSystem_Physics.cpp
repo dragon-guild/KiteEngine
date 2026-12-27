@@ -168,9 +168,11 @@ void SceneDestructionSystem::SpawnClusterBody(PhysicsScene* physicsScene,
             if (impulse > 1e-3f) {
                 glm::vec3 pushDir = worldCenter - blastCenter;
                 if (glm::length(pushDir) < 1e-3f) pushDir = blastDir;
-                if (glm::length(pushDir) < 1e-3f) pushDir = {0.0f, 1.0f, 0.0f};
+                if (glm::length(pushDir) < 1e-3f) pushDir = {0.0f, 0.0f, 1.0f};
                 pushDir = glm::normalize(pushDir);
-                physicsScene->AddImpulseAtPosition(entry.Body, pushDir * impulse, worldCenter);
+                const float deltaV = std::clamp(impulse * 0.35f, 2.0f, 12.0f);
+                const glm::vec3 impulsePos = worldCenter + glm::vec3(0.0f, 0.12f, 0.0f);
+                physicsScene->AddImpulseAtPosition(entry.Body, pushDir * (deltaV * desc.Mass), impulsePos);
             }
         }
     }

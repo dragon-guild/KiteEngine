@@ -20,6 +20,7 @@
 #include <Kite/RHI/RHIDevice.hpp>
 #include <Kite/RHI/RHIMesh.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -30,21 +31,23 @@
 namespace Kite::Detail::SceneExtract {
 namespace {
 
+    std::atomic<bool> g_ForceDeferDestructionUpload{ false };
+
     struct ChunkMeshCacheKey {
-        const DestructibleMeshData* Asset = nullptr;
+        std::uintptr_t AssetKey = 0;
         uint32_t ChunkIndex = 0u;
         uint32_t MaterialSlot = 0u;
         uint64_t DeviceEpoch = 0ull;
 
         bool operator==(const ChunkMeshCacheKey& o) const noexcept {
-            return Asset == o.Asset && ChunkIndex == o.ChunkIndex &&
+            return AssetKey == o.AssetKey && ChunkIndex == o.ChunkIndex &&
                    MaterialSlot == o.MaterialSlot && DeviceEpoch == o.DeviceEpoch;
         }
     };
 
     struct ChunkMeshCacheKeyHasher {
         size_t operator()(const ChunkMeshCacheKey& k) const noexcept {
-            size_t h = reinterpret_cast<size_t>(k.Asset);
+            size_t h = static_cast<size_t>(k.AssetKey);
             h ^= static_cast<size_t>(k.ChunkIndex) * 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2);
             h ^= static_cast<size_t>(k.MaterialSlot) * 0x517cc1b727220a95ull + (h << 6) + (h >> 2);
             h ^= static_cast<size_t>(k.DeviceEpoch) * 0xbf58476d1ce4e5b9ull + (h << 6) + (h >> 2);
@@ -71,8 +74,8 @@ namespace {
         return s_Cache;
     }
 
-    uint64_t MakeChunkSubInstanceKey(const DestructibleMeshData* asset, uint32_t chunkIdx, uint32_t slot) noexcept {
-        uint64_t h = (reinterpret_cast<uint64_t>(asset) ^ 0x4445535452554354ull) * 0xbf58476d1ce4e5b9ull;
+    uint64_t MakeChunkSubInstanceKey(std::uintptr_t assetKey, uint32_t chunkIdx, uint32_t slot) noexcept {
+        uint64_t h = (static_cast<uint64_t>(assetKey) ^ 0x4445535452554354ull) * 0xbf58476d1ce4e5b9ull;
         h ^= (static_cast<uint64_t>(chunkIdx) * 0x9e3779b97f4a7c15ull) ^ (static_cast<uint64_t>(slot) << 32);
         h ^= (h >> 30);
         h *= 0x94d049bb133111ebull;
@@ -80,37 +83,60 @@ namespace {
         return (h != 0ull) ? h : 1ull;
     }
 
-    const CachedChunkMesh* GetOrBuildChunkSlotMesh(const DestructibleMeshData* asset,
-                                                   uint32_t chunkIndex,
-                                                   uint32_t materialSlot,
-                                                   bool canCreateGPU,
-                                                   uint64_t deviceEpoch,
-                                                   std::vector<RHI::RHIVertex3D>& scratchVerts,
-                                                   std::vector<uint32_t>& scratchIndices,
-                                                   std::unordered_map<uint32_t, uint32_t>& scratchRemap,
-                                                   CachedChunkMesh& outCopy) {
-        if (!asset || chunkIndex >= asset->Chunks.size()) return nullptr;
-
+    bool TryLookupCachedChunkMesh(std::uintptr_t assetKey,
+                                  uint32_t chunkIndex,
+                                  uint32_t materialSlot,
+                                  uint64_t deviceEpoch,
+                                  CachedChunkMesh& outCopy) {
         auto& cache = GetDestructionMeshCache();
-        const ChunkMeshCacheKey key{ asset, chunkIndex, materialSlot, deviceEpoch };
-        {
-            std::lock_guard<std::mutex> lock(cache.Mutex);
-            if (cache.DeviceEpoch != deviceEpoch) {
-                cache.Chunks.clear();
-                cache.DeviceEpoch = deviceEpoch;
-            }
-            if (auto it = cache.Chunks.find(key); it != cache.Chunks.end()) {
-                outCopy = it->second;
-                return &outCopy;
-            }
+        const ChunkMeshCacheKey key{ assetKey, chunkIndex, materialSlot, deviceEpoch };
+        std::lock_guard<std::mutex> lock(cache.Mutex);
+        if (cache.DeviceEpoch != deviceEpoch) {
+            cache.Chunks.clear();
+            cache.DeviceEpoch = deviceEpoch;
+            return false;
         }
+        if (auto it = cache.Chunks.find(key); it != cache.Chunks.end()) {
+            outCopy = it->second;
+            return true;
+        }
+        return false;
+    }
 
-        if (!canCreateGPU) return nullptr;
+    void StoreCachedChunkMesh(std::uintptr_t assetKey,
+                              uint32_t chunkIndex,
+                              uint32_t materialSlot,
+                              uint64_t deviceEpoch,
+                              CachedChunkMesh built) {
+        auto& cache = GetDestructionMeshCache();
+        const ChunkMeshCacheKey key{ assetKey, chunkIndex, materialSlot, deviceEpoch };
+        std::lock_guard<std::mutex> lock(cache.Mutex);
+        if (cache.DeviceEpoch != deviceEpoch) {
+            cache.Chunks.clear();
+            cache.DeviceEpoch = deviceEpoch;
+        }
+        if (cache.Chunks.size() >= 4096u) {
+            cache.Chunks.clear();
+        }
+        cache.Chunks[key] = std::move(built);
+    }
+
+    bool BuildChunkSlotGeometry(const DestructibleMeshData* asset,
+                                uint32_t chunkIndex,
+                                uint32_t materialSlot,
+                                std::vector<RHI::RHIVertex3D>& outVerts,
+                                std::vector<uint32_t>& outIndices,
+                                std::unordered_map<uint32_t, uint32_t>& scratchRemap,
+                                glm::vec3& outLocalMin,
+                                glm::vec3& outLocalMax) {
+        outVerts.clear();
+        outIndices.clear();
+        scratchRemap.clear();
+        if (!asset || chunkIndex >= asset->Chunks.size()) return false;
 
         const auto& chunk = asset->Chunks[chunkIndex];
-        scratchVerts.clear();
-        scratchIndices.clear();
-        scratchRemap.clear();
+        outLocalMin = chunk.BoundsMin;
+        outLocalMax = chunk.BoundsMax;
 
         const uint32_t idxEnd = chunk.IndexOffset + chunk.IndexCount;
         const glm::vec4 slotTint = (materialSlot == 0u)
@@ -128,7 +154,7 @@ namespace {
 
             const uint32_t tri[3] = { i0, i1, i2 };
             for (uint32_t srcIdx : tri) {
-                auto [it, inserted] = scratchRemap.try_emplace(srcIdx, static_cast<uint32_t>(scratchVerts.size()));
+                auto [it, inserted] = scratchRemap.try_emplace(srcIdx, static_cast<uint32_t>(outVerts.size()));
                 if (inserted) {
                     const auto& sv = asset->Vertices[srcIdx];
                     RHI::RHIVertex3D rv{};
@@ -137,44 +163,53 @@ namespace {
                     rv.Tangent = glm::vec4(sv.Tangent, 1.0f);
                     rv.TexCoord = sv.UV;
                     rv.Color = slotTint;
-                    scratchVerts.push_back(rv);
+                    outVerts.push_back(rv);
                 }
-                scratchIndices.push_back(it->second);
+                outIndices.push_back(it->second);
             }
         }
-
-        CachedChunkMesh built;
-        built.LocalMin = chunk.BoundsMin;
-        built.LocalMax = chunk.BoundsMax;
-        if (scratchVerts.empty() || scratchIndices.empty()) {
-            built.Empty = true;
-        } else {
-            auto mesh = std::make_shared<RHI::RHIMesh>();
-            const std::string dbg = "DestructChunk_" + std::to_string(chunkIndex) + "_S" + std::to_string(materialSlot);
-            if (!mesh->Init(scratchVerts, scratchIndices, dbg)) {
-                built.Empty = true;
-            } else {
-                built.View = mesh->CaptureView();
-                built.Mesh = std::move(mesh);
-            }
-        }
-
-        {
-            std::lock_guard<std::mutex> lock(cache.Mutex);
-            if (cache.DeviceEpoch != deviceEpoch) {
-                cache.Chunks.clear();
-                cache.DeviceEpoch = deviceEpoch;
-            }
-            if (cache.Chunks.size() >= 4096u) {
-                cache.Chunks.clear();
-            }
-            cache.Chunks[key] = built;
-        }
-        outCopy = std::move(built);
-        return &outCopy;
+        return !outVerts.empty() && !outIndices.empty();
     }
 
 } // namespace
+
+bool SyncCachedDestructionChunkMesh(const PendingDestructionMeshJob& job,
+                                    uint64_t deviceEpoch,
+                                    std::shared_ptr<RHI::RHIMesh>& outMesh,
+                                    std::shared_ptr<const RHI::RHIMeshView>& outView) {
+    CachedChunkMesh cached;
+    if (TryLookupCachedChunkMesh(job.AssetKey, job.ChunkIndex, job.MaterialSlot, deviceEpoch, cached)) {
+        if (cached.Empty || !cached.Mesh || !cached.View || !cached.View->IsValid()) {
+            return false;
+        }
+        outMesh = std::move(cached.Mesh);
+        outView = std::move(cached.View);
+        return true;
+    }
+
+    CachedChunkMesh built;
+    built.LocalMin = job.LocalMin;
+    built.LocalMax = job.LocalMax;
+    if (job.Vertices.empty() || job.Indices.empty()) {
+        built.Empty = true;
+        StoreCachedChunkMesh(job.AssetKey, job.ChunkIndex, job.MaterialSlot, deviceEpoch, std::move(built));
+        return false;
+    }
+
+    auto mesh = std::make_shared<RHI::RHIMesh>();
+    if (!mesh->Init(job.Vertices, job.Indices, job.DebugName)) {
+        built.Empty = true;
+        StoreCachedChunkMesh(job.AssetKey, job.ChunkIndex, job.MaterialSlot, deviceEpoch, std::move(built));
+        return false;
+    }
+
+    built.View = mesh->CaptureView();
+    built.Mesh = std::move(mesh);
+    outMesh = built.Mesh;
+    outView = built.View;
+    StoreCachedChunkMesh(job.AssetKey, job.ChunkIndex, job.MaterialSlot, deviceEpoch, std::move(built));
+    return outMesh && outMesh->IsValid() && outView && outView->IsValid();
+}
 
 void ExtractDestructibleChunks(const Scene& scene,
                                const PresentationMotionResolver& motionResolver,
@@ -188,8 +223,21 @@ void ExtractDestructibleChunks(const Scene& scene,
     if (draws.empty()) return;
 
     auto& device = RHI::RHIDevice::Get();
-    const bool canCreateGPU = device.IsNativeReady() && device.CanCreateResources();
-    const uint64_t deviceEpoch = device.IsNativeReady() ? device.GetEpoch() : 0ull;
+    const bool nativeReady = device.IsNativeReady();
+    if (!nativeReady) return;
+
+    const bool canCreateGPU = device.CanCreateResources() &&
+                              !g_ForceDeferDestructionUpload.load(std::memory_order_relaxed);
+    const uint64_t deviceEpoch = device.GetEpoch();
+
+    auto ensurePendingPayload = [&]() -> PendingProceduralExtractionPayload& {
+        if (!world.PendingProceduralResources) {
+            auto payload = std::make_shared<PendingProceduralExtractionPayload>();
+            payload->DeviceEpoch = deviceEpoch;
+            world.PendingProceduralResources = std::move(payload);
+        }
+        return *std::static_pointer_cast<PendingProceduralExtractionPayload>(world.PendingProceduralResources);
+    };
 
     std::vector<RHI::RHIVertex3D> scratchVerts;
     std::vector<uint32_t> scratchIndices;
@@ -201,6 +249,7 @@ void ExtractDestructibleChunks(const Scene& scene,
 
     for (const auto& draw : draws) {
         if (!draw.Asset || draw.FadeAlpha <= 0.01f) continue;
+        const std::uintptr_t assetKey = reinterpret_cast<std::uintptr_t>(draw.Asset);
 
         glm::mat4 relWorld = draw.WorldTransform;
         if (motionResolver.ApplyOrigin) {
@@ -209,11 +258,52 @@ void ExtractDestructibleChunks(const Scene& scene,
 
         for (uint32_t slot = 0u; slot < 2u; ++slot) {
             CachedChunkMesh cached;
-            if (!GetOrBuildChunkSlotMesh(draw.Asset, draw.ChunkIndex, slot, canCreateGPU, deviceEpoch,
-                                         scratchVerts, scratchIndices, scratchRemap, cached)) {
-                continue;
+            bool deferUpload = false;
+            std::vector<RHI::RHIVertex3D> deferredVerts;
+            std::vector<uint32_t> deferredIndices;
+            std::string debugName;
+
+            if (TryLookupCachedChunkMesh(assetKey, draw.ChunkIndex, slot, deviceEpoch, cached)) {
+                if (cached.Empty || !cached.Mesh || !cached.View || !cached.View->IsValid()) {
+                    continue;
+                }
+            } else {
+                glm::vec3 localMin{ 0.0f };
+                glm::vec3 localMax{ 0.0f };
+                if (!BuildChunkSlotGeometry(draw.Asset, draw.ChunkIndex, slot,
+                                            scratchVerts, scratchIndices, scratchRemap,
+                                            localMin, localMax)) {
+                    CachedChunkMesh emptyEntry;
+                    emptyEntry.Empty = true;
+                    emptyEntry.LocalMin = localMin;
+                    emptyEntry.LocalMax = localMax;
+                    StoreCachedChunkMesh(assetKey, draw.ChunkIndex, slot, deviceEpoch, std::move(emptyEntry));
+                    continue;
+                }
+
+                debugName = "DestructChunk_" + std::to_string(draw.ChunkIndex) + "_S" + std::to_string(slot);
+                cached.LocalMin = localMin;
+                cached.LocalMax = localMax;
+
+                if (canCreateGPU) {
+                    PendingDestructionMeshJob job;
+                    job.AssetKey = assetKey;
+                    job.ChunkIndex = draw.ChunkIndex;
+                    job.MaterialSlot = slot;
+                    job.LocalMin = localMin;
+                    job.LocalMax = localMax;
+                    job.Vertices = std::move(scratchVerts);
+                    job.Indices = std::move(scratchIndices);
+                    job.DebugName = std::move(debugName);
+                    if (!SyncCachedDestructionChunkMesh(job, deviceEpoch, cached.Mesh, cached.View)) {
+                        continue;
+                    }
+                } else {
+                    deferUpload = true;
+                    deferredVerts = std::move(scratchVerts);
+                    deferredIndices = std::move(scratchIndices);
+                }
             }
-            if (cached.Empty || !cached.Mesh || !cached.View || !cached.View->IsValid()) continue;
 
             const std::string& matPath = (slot == 0u)
                 ? draw.Asset->ExteriorMaterialPath
@@ -225,6 +315,13 @@ void ExtractDestructibleChunks(const Scene& scene,
                 if (it == resolvedMats.end()) {
                     RenderMaterialRecord tmp{};
                     ResolveProceduralMaterialRecord(matPath, {}, {}, 1ull, emptyTexMap, tmp);
+                    if (!tmp.RHIMaterialAsset && !tmp.UseMaterialGraph) {
+                        tmp.AlbedoColor = (slot == 0u)
+                            ? glm::vec4(0.68f, 0.67f, 0.64f, 1.0f)
+                            : glm::vec4(0.46f, 0.43f, 0.40f, 1.0f);
+                        tmp.Roughness = (slot == 0u) ? 0.85f : 0.95f;
+                        tmp.Metallic = 0.0f;
+                    }
                     it = resolvedMats.emplace(matPath, std::move(tmp)).first;
                 }
                 matRec = it->second;
@@ -240,22 +337,51 @@ void ExtractDestructibleChunks(const Scene& scene,
             RenderMeshRecord meshRec{};
             meshRec.MeshURI = "destructible://" + draw.Asset->Name + "/" +
                               std::to_string(draw.ChunkIndex) + "/s" + std::to_string(slot);
-            meshRec.NativeMesh = cached.Mesh;
-            meshRec.NativeView = cached.View;
+            if (!deferUpload) {
+                meshRec.NativeMesh = cached.Mesh;
+                meshRec.NativeView = cached.View;
+            }
             meshRec.HasProceduralLocalBounds = true;
             meshRec.ProceduralLocalBoundsMin = cached.LocalMin;
             meshRec.ProceduralLocalBoundsMax = cached.LocalMax;
 
             RenderMeshInstance rmi{};
-            rmi.SubInstanceKey = MakeChunkSubInstanceKey(draw.Asset, draw.ChunkIndex, slot);
+            rmi.SubInstanceKey = MakeChunkSubInstanceKey(assetKey, draw.ChunkIndex, slot);
             rmi.WorldTransform = relWorld;
             rmi.PrevWorldTransform = relWorld;
             rmi.HasMotionHistory = false;
             rmi.CastsShadows = true;
 
-            world.EmplaceMeshInstance(rmi, std::move(meshRec), std::move(matRec));
+            const auto& pushed = world.EmplaceMeshInstance(rmi, std::move(meshRec), std::move(matRec));
+            if (deferUpload) {
+                PendingDestructionMeshJob job;
+                job.AssetKey = assetKey;
+                job.ChunkIndex = draw.ChunkIndex;
+                job.MaterialSlot = slot;
+                job.MeshIndex = pushed.MeshIndex;
+                job.LocalMin = cached.LocalMin;
+                job.LocalMax = cached.LocalMax;
+                job.Vertices = std::move(deferredVerts);
+                job.Indices = std::move(deferredIndices);
+                job.DebugName = std::move(debugName);
+                ensurePendingPayload().DestructionMeshJobs.push_back(std::move(job));
+            }
         }
     }
 }
 
 } // namespace Kite::Detail::SceneExtract
+
+namespace Kite {
+
+void SetForceDeferDestructionMeshUploadForTest(bool enable) {
+    Detail::SceneExtract::g_ForceDeferDestructionUpload.store(enable, std::memory_order_relaxed);
+}
+
+void ClearDestructionMeshCacheForTest() {
+    auto& cache = Detail::SceneExtract::GetDestructionMeshCache();
+    std::lock_guard<std::mutex> lock(cache.Mutex);
+    cache.Chunks.clear();
+}
+
+} // namespace Kite

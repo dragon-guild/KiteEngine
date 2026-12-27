@@ -349,6 +349,17 @@ namespace Kite::Detail::SceneExtract {
             }
         }
 
+        for (const auto& dj : pending->DestructionMeshJobs) {
+            if (dj.Vertices.empty() || dj.Indices.empty()) continue;
+            std::shared_ptr<RHI::RHIMesh> builtMesh;
+            std::shared_ptr<const RHI::RHIMeshView> builtView;
+            if (SyncCachedDestructionChunkMesh(dj, currentEpoch, builtMesh, builtView) &&
+                dj.MeshIndex < world.MeshTable.size()) {
+                world.MeshTable[dj.MeshIndex].NativeMesh = std::move(builtMesh);
+                world.MeshTable[dj.MeshIndex].NativeView = std::move(builtView);
+            }
+        }
+
         if (!pending->ClipmapTextureBindings.empty()) {
             UpdateTerrainClipmapVRAMGauge(world);
         }
