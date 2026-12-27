@@ -513,6 +513,7 @@ Entities:
       Color2: [ 0.220000 , 0.240000 , 0.280000 , 1.000000 ]
       CastShadows: true
       Visible: true
+      EnableNaniteDeformation: true
     AnimatorComponent:
       ControllerPath: characters/Mech/Mech_Controller.kiteasset
       IsUnique: false

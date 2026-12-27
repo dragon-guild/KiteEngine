@@ -734,4 +734,140 @@ int HandleSkelInspect(const std::vector<std::string>& args) {
     return 0;
 }
 
+int HandleSkelCookClusters(const std::vector<std::string>& args) {
+    std::filesystem::path meshAssetPath;
+    std::filesystem::path projectPath;
+
+    for (size_t i = 0; i < args.size(); ++i) {
+        const std::string& arg = args[i];
+        if (arg == "--project") {
+            if (i + 1 >= args.size()) {
+                std::cerr << "KiteCooker skel-cook-clusters error: Missing value for '--project'\n";
+                return 2;
+            }
+            projectPath = Kite::PathFromUtf8(args[++i]);
+        } else if (!arg.empty() && arg[0] != '-' && meshAssetPath.empty()) {
+            meshAssetPath = Kite::PathFromUtf8(arg);
+        } else {
+            std::cerr << "KiteCooker skel-cook-clusters error: Unknown option '" << arg << "'\n";
+            return 2;
+        }
+    }
+
+    if (meshAssetPath.empty()) {
+        std::cerr << "Usage: KiteCooker skel-cook-clusters <skeletal_mesh.kiteasset> [--project <p.kiteproj>]\n";
+        return 2;
+    }
+
+    AutoConfigureAssetDirectoryForMesh(projectPath, meshAssetPath);
+
+    std::string err;
+    Kite::SkeletalMeshDefinition def;
+    if (!Kite::AnimationAssetCodec::LoadSkeletalMesh(Kite::PathToUtf8(meshAssetPath), def, &err)) {
+        std::cerr << "KiteCooker skel-cook-clusters error: " << (err.empty() ? "Failed loading SkeletalMesh" : err) << "\n";
+        return 1;
+    }
+
+    const auto geomPath = ResolveSkelGeomDiskPath(def, meshAssetPath);
+    if (geomPath.empty()) {
+        std::cerr << "KiteCooker skel-cook-clusters error: Missing .skelgeom referenced by '" << def.GeometryRef << "'\n";
+        return 1;
+    }
+
+    Kite::SHA256Digest productKey{};
+    {
+        std::ifstream fin(geomPath, std::ios::binary);
+        if (fin.is_open()) {
+            std::vector<uint8_t> raw((std::istreambuf_iterator<char>(fin)), std::istreambuf_iterator<char>());
+            Kite::SectionedBinaryReader reader;
+            if (reader.Parse(raw, "SKLG")) {
+                productKey = reader.ProductKey();
+            }
+        }
+    }
+
+    Kite::SkeletalMeshData geom;
+    std::string geomSig;
+    if (!Kite::AnimationAssetCodec::LoadSkeletalMeshGeometry(Kite::PathToUtf8(geomPath), geom, &geomSig, &err)) {
+        std::cerr << "KiteCooker skel-cook-clusters error: " << (err.empty() ? "Failed loading .skelgeom" : err) << "\n";
+        return 1;
+    }
+
+    // Clear stale clusters so EncodeGeometryWithLODs rebuilds SCLU while preserving existing LODChain and MorphData.
+    geom.ClusterData.reset();
+    std::vector<uint8_t> outBytes;
+    Kite::SkeletalClusterData builtClusters;
+    if (!Kite::AnimationAssetCodec::EncodeGeometryWithLODs(
+            geom, geomSig, productKey, Kite::SkeletalMeshLODProfile{}, /*generateLODs=*/false,
+            outBytes, &err, nullptr, /*generateClusters=*/true, &builtClusters)) {
+        std::cerr << "KiteCooker skel-cook-clusters error: "
+                  << (err.empty() ? "Failed building/encoding SCLU clusters" : err) << "\n";
+        return 1;
+    }
+
+    const std::filesystem::path tmpPath = geomPath.parent_path() / (geomPath.filename().string() + ".tmp");
+    {
+        std::ofstream fout(tmpPath, std::ios::binary | std::ios::trunc);
+        if (!fout.is_open()) {
+            std::cerr << "KiteCooker skel-cook-clusters error: Failed opening temp output '"
+                      << Kite::PathToUtf8(tmpPath) << "'\n";
+            return 1;
+        }
+        fout.write(reinterpret_cast<const char*>(outBytes.data()), static_cast<std::streamsize>(outBytes.size()));
+        fout.flush();
+        if (!fout.good()) {
+            fout.close();
+            std::error_code rmEc;
+            std::filesystem::remove(tmpPath, rmEc);
+            std::cerr << "KiteCooker skel-cook-clusters error: Failed writing temp output '"
+                      << Kite::PathToUtf8(tmpPath) << "'\n";
+            return 1;
+        }
+    }
+
+    std::error_code ec;
+    std::filesystem::rename(tmpPath, geomPath, ec);
+    if (ec) {
+        std::error_code rmEc;
+        std::filesystem::remove(geomPath, rmEc);
+        ec.clear();
+        std::filesystem::rename(tmpPath, geomPath, ec);
+        if (ec) {
+            std::filesystem::remove(tmpPath, rmEc);
+            std::cerr << "KiteCooker skel-cook-clusters error: Failed replacing '"
+                      << Kite::PathToUtf8(geomPath) << "': " << ec.message() << "\n";
+            return 1;
+        }
+    }
+
+    auto alignUp64 = [](uint64_t v, uint64_t align) -> uint64_t {
+        return (v + (align - 1ull)) & ~(align - 1ull);
+    };
+    const uint64_t vertBytes = alignUp64(static_cast<uint64_t>(builtClusters.SourceVertexCount) * 64ull, 64ull);
+    const uint64_t prevPosBytes = alignUp64(static_cast<uint64_t>(builtClusters.SourceVertexCount) * 16ull, 64ull);
+    const uint64_t cbvhPayload =
+        64ull +
+        alignUp64(static_cast<uint64_t>(builtClusters.BVHNodes.size()) * 256ull, 64ull) +
+        alignUp64(static_cast<uint64_t>(builtClusters.BVHClusterIndices.size()) * 4ull, 16ull) +
+        alignUp64(static_cast<uint64_t>(builtClusters.Clusters.size()) * 96ull, 16ull) +
+        alignUp64(static_cast<uint64_t>(builtClusters.Clusters.size()) * 4ull, 16ull) +
+        alignUp64(static_cast<uint64_t>(builtClusters.ClusterLocalTriangles.size()) * 4ull, 64ull);
+    const uint64_t singleSlotBytes = vertBytes + prevPosBytes + alignUp64(cbvhPayload, 64ull);
+    const uint64_t threeSlotBytes = 3ull * singleSlotBytes;
+    const double singleMB = static_cast<double>(singleSlotBytes) / (1024.0 * 1024.0);
+    const double threeMB = static_cast<double>(threeSlotBytes) / (1024.0 * 1024.0);
+    const uint64_t recBudgetMB = (threeSlotBytes + (1024ull * 1024ull) - 1ull) / (1024ull * 1024ull);
+
+    std::cout << "Cooked SCLU clusters for '" << def.Name << "' -> " << Kite::PathToUtf8(geomPath) << "\n"
+              << "  OutputSize:   " << outBytes.size() << " B\n"
+              << "  Clusters:     " << builtClusters.Clusters.size() << "\n"
+              << "  BVHNodes:     " << builtClusters.BVHNodes.size() << " (MaxBVHDepth=" << builtClusters.MaxBVHDepth << ")\n"
+              << "  LODsKept:     " << (geom.LODChain ? geom.LODChain->Levels.size() : 0u) << "\n"
+              << "  MorphsKept:   " << (geom.MorphData ? geom.MorphData->Targets.size() : 0u) << "\n"
+              << std::fixed << std::setprecision(2)
+              << "  ArenaEst:     singleSlot=" << singleMB << " MB, 3-slot=" << threeMB
+              << " MB (minBudget=" << recBudgetMB << " MB)\n";
+    return 0;
+}
+
 } // namespace KiteCookerCli

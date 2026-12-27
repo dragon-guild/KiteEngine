@@ -22,4 +22,5 @@ namespace KiteCookerCli {
     int HandleMeshUnpack(const std::vector<std::string>& args);
     int HandleMeshPack(const std::vector<std::string>& args);
     int HandleSkelInspect(const std::vector<std::string>& args);
+    int HandleSkelCookClusters(const std::vector<std::string>& args);
 } // namespace KiteCookerCli

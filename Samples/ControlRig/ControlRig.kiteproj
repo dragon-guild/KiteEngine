@@ -11,6 +11,19 @@ Project:
     - audio
     - destruction
   Plugins:
+  CookProfiles:
+    - Name: Development
+      MaxTextureResolution: 2048
+      TextureCompressionPolicy: BCn
+      CompressionLevel: 3
+      RejectOversizedTextures: false
+      GenerateMeshLODs: false
+      MaxMeshLODLevels: 4
+      GenerateMeshlets: false
+      GenerateVirtualGeometryPages: false
+      NanitePagePoolBudgetMB: 64
+      VSMPhysicalPoolBudgetMB: 256
+      SkeletalDeformedArenaBudgetMB: 96
   RenderSettings:
     EnableShadows: true
     EnableVirtualShadowMaps: true

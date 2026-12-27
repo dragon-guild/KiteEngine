@@ -95,6 +95,7 @@ namespace {
             << "  KiteCooker mesh-unpack <mesh.kiteasset> (--out <file> | --in-place) [--project <p>]\n"
             << "  KiteCooker mesh-pack (<mesh.kiteasset> [--out <target>] | --dir <dir> [--recursive] [--force]) [--project <p>]\n"
             << "  KiteCooker skel-inspect <skeletal_mesh.kiteasset> [--project <p>] [--bones] [--format text|json]\n"
+            << "  KiteCooker skel-cook-clusters <skeletal_mesh.kiteasset> [--project <p>]\n"
             << "  KiteCooker mm-inspect <asset.kiteasset> [--project <p>] [--format text|json]\n"
             << "  KiteCooker chooser-inspect <chooser.kiteasset> [--project <p>] [--eval k=v,...] [--format text|json]\n"
             << "  KiteCooker spline-inspect <scene.kitescene> [--format text|json]\n"
@@ -1551,6 +1552,9 @@ int main(int argc, char** argv) {
         }
         if (cmd == "skel-inspect") {
             return KiteCookerCli::HandleSkelInspect(subArgs);
+        }
+        if (cmd == "skel-cook-clusters") {
+            return KiteCookerCli::HandleSkelCookClusters(subArgs);
         }
         if (cmd == "mm-inspect") {
             return KiteCookerCli::HandleMotionMatchInspect(subArgs);
