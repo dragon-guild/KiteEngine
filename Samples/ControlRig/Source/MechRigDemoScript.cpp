@@ -433,7 +433,7 @@ void MechRigDemoScript::EnsureFxPool() {
             auto& vfx = ent.AddComponent<Kite::VFXComponent>();
             vfx.SetReference(Kite::UUID(7300000000006000003ULL), "vfx/VFX_ShellTrail.kiteasset");
             vfx.Active = false;
-            vfx.AutoPlay = false;
+            vfx.AutoPlay = true;
             vfx.Visible = false;
             SetEntityVisible(ent, false);
         }
@@ -445,7 +445,7 @@ void MechRigDemoScript::EnsureFxPool() {
     for (size_t i = 0; i < m_Explosions.size(); ++i) {
         auto ent = sceneData->CreateEntity("WT_ExplosionLight_" + std::to_string(i));
         if (ent) {
-            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.48f, 0.10f), 18.0f, 14.0f, 1.5f);
+            auto& pl = ent.AddComponent<Kite::PointLightComponent>(glm::vec3(1.0f, 0.50f, 0.12f), 38.0f, 22.0f, 1.4f);
             pl.Shadows.CastShadows = false;
             SetEntityVisible(ent, false);
         }
@@ -479,12 +479,17 @@ void MechRigDemoScript::ResetFxState() {
             asc.Stop();
         }
     }
+    auto* sceneData = GetEntity().GetSceneData();
+    auto* rtScene = sceneData ? sceneData->GetRuntimeScene() : nullptr;
     SetEntityVisible(m_MuzzleFlashEnt, false);
     for (auto& s : m_Shells) {
         s.Active = false;
         s.Life = 0.0f;
         if (s.Ent && s.Ent.HasComponent<Kite::VFXComponent>()) {
             auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
+            if (rtScene && vfx.RuntimeHandle.IsValid()) {
+                rtScene->GetVFXSystem().StopAndClear(vfx.RuntimeHandle);
+            }
             vfx.Active = false;
             vfx.Visible = false;
         }
@@ -557,6 +562,17 @@ void MechRigDemoScript::FireCannon(const glm::vec3& muzzleWorld, const glm::vec3
                 auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
                 vfx.Active = true;
                 vfx.Visible = true;
+                if (auto* sd = GetEntity().GetSceneData()) {
+                    if (auto* rt = sd->GetRuntimeScene()) {
+                        auto& vfxSys = rt->GetVFXSystem();
+                        const auto h = vfxSys.EnsureInstance(
+                            *sd, static_cast<entt::entity>(s.Ent), rt->GetPhysicsScene());
+                        if (h.IsValid()) {
+                            vfxSys.Restart(h, rt->GetPhysicsScene());
+                            vfxSys.NotifyTeleportCut(h);
+                        }
+                    }
+                }
             }
             SetEntityVisible(s.Ent, true);
             break;
@@ -571,15 +587,26 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, const glm::vec3& hi
 
     if (auto* sceneData = GetEntity().GetSceneData()) {
         if (auto* rtScene = sceneData->GetRuntimeScene()) {
-            rtScene->GetVFXSystem().SpawnTransientEffectByAsset(
+            auto& vfxSys = rtScene->GetVFXSystem();
+            auto* phys = rtScene->GetPhysicsScene();
+            vfxSys.SpawnTransientEffectByAsset(
                 Kite::UUID(7300000000006000002ULL),
                 "vfx/VFX_CannonExplosion.kiteasset",
-                pos + n * 0.08f,
+                pos + n * 0.65f,
                 QuatFromUpY(n),
                 glm::vec3(scaleMul),
                 10,
                 ++m_VfxSeedCounter,
-                rtScene->GetPhysicsScene());
+                phys);
+            vfxSys.SpawnTransientEffectByAsset(
+                Kite::UUID(7300000000006000005ULL),
+                "vfx/VFX_ImpactBurningFire.kiteasset",
+                pos + n * 0.35f,
+                glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                glm::vec3(scaleMul),
+                9,
+                ++m_VfxSeedCounter,
+                phys);
         }
     }
 
@@ -588,12 +615,12 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, const glm::vec3& hi
             ex.Active = true;
             ex.Pos = pos;
             ex.Timer = 0.0f;
-            ex.Duration = 0.42f * std::max(0.6f, scaleMul);
+            ex.Duration = 0.52f * std::max(0.6f, scaleMul);
             if (ex.Ent && ex.Ent.HasComponent<Kite::TransformComponent>()) {
-                ex.Ent.GetComponent<Kite::TransformComponent>().Translation = pos + n * 0.35f;
+                ex.Ent.GetComponent<Kite::TransformComponent>().Translation = pos + n * 0.55f;
             }
             if (ex.Ent && ex.Ent.HasComponent<Kite::PointLightComponent>()) {
-                ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 18.0f * scaleMul;
+                ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 38.0f * scaleMul;
             }
             SetEntityVisible(ex.Ent, true);
             return;
@@ -604,9 +631,12 @@ void MechRigDemoScript::SpawnExplosion(const glm::vec3& pos, const glm::vec3& hi
     ex.Active = true;
     ex.Pos = pos;
     ex.Timer = 0.0f;
-    ex.Duration = 0.42f * std::max(0.6f, scaleMul);
+    ex.Duration = 0.52f * std::max(0.6f, scaleMul);
     if (ex.Ent && ex.Ent.HasComponent<Kite::TransformComponent>()) {
-        ex.Ent.GetComponent<Kite::TransformComponent>().Translation = pos + n * 0.35f;
+        ex.Ent.GetComponent<Kite::TransformComponent>().Translation = pos + n * 0.55f;
+    }
+    if (ex.Ent && ex.Ent.HasComponent<Kite::PointLightComponent>()) {
+        ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 38.0f * scaleMul;
     }
     SetEntityVisible(ex.Ent, true);
 }
@@ -640,6 +670,9 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
             s.Active = false;
             if (s.Ent && s.Ent.HasComponent<Kite::VFXComponent>()) {
                 auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
+                if (sceneData && sceneData->GetRuntimeScene() && vfx.RuntimeHandle.IsValid()) {
+                    sceneData->GetRuntimeScene()->GetVFXSystem().StopAndClear(vfx.RuntimeHandle);
+                }
                 vfx.Active = false;
                 vfx.Visible = false;
             }
@@ -688,6 +721,9 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
             s.Active = false;
             if (s.Ent && s.Ent.HasComponent<Kite::VFXComponent>()) {
                 auto& vfx = s.Ent.GetComponent<Kite::VFXComponent>();
+                if (sceneData && sceneData->GetRuntimeScene() && vfx.RuntimeHandle.IsValid()) {
+                    sceneData->GetRuntimeScene()->GetVFXSystem().StopAndClear(vfx.RuntimeHandle);
+                }
                 vfx.Active = false;
                 vfx.Visible = false;
             }
@@ -708,7 +744,7 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
         ex.Timer += dt;
         const float t = std::clamp(ex.Timer / std::max(0.05f, ex.Duration), 0.0f, 1.0f);
         if (ex.Ent && ex.Ent.HasComponent<Kite::PointLightComponent>()) {
-            ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 18.0f * (1.0f - t) * (1.0f - t);
+            ex.Ent.GetComponent<Kite::PointLightComponent>().Intensity = 38.0f * (1.0f - t) * (1.0f - t);
         }
         if (ex.Timer >= ex.Duration) {
             ex.Active = false;

@@ -50,7 +50,7 @@ ParticleEmitter {
             duration: 0.70
             looping: false
             playOnAwake: true
-            burstCount: 8
+            burstCount: 12
             burstInterval: 0
             materialAsset: "7300000000005000002"
             lifetime: [0.32, 0.62]
@@ -63,8 +63,8 @@ ParticleEmitter {
             radius: 0.22
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [0.35, 0.55]
-            endSize: [1.05, 1.45]
+            startSize: [0.45, 0.70]
+            endSize: [1.50, 2.10]
             startRotation: [0, 6.28318]
             angularVelocity: [-1.0, 1.0]
             textureRows: 4
@@ -77,14 +77,14 @@ ParticleEmitter {
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false
-            softnessDistance: 0.45
-            startColor: [0.76, 0.72, 0.65, 0.28]
-            endColor: [0.62, 0.59, 0.54, 0.0]
+            softnessDistance: 0.25
+            startColor: [1.75, 1.65, 1.48, 0.62]
+            endColor: [1.35, 1.28, 1.18, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [0.76, 0.72, 0.65] }
-                ColorStop { time: 1.0 linearRGB: [0.62, 0.59, 0.54] }
-                AlphaStop { time: 0.0 alpha: 0.28 }
+                ColorStop { time: 0.0 linearRGB: [1.75, 1.65, 1.48] }
+                ColorStop { time: 1.0 linearRGB: [1.35, 1.28, 1.18] }
+                AlphaStop { time: 0.0 alpha: 0.62 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }

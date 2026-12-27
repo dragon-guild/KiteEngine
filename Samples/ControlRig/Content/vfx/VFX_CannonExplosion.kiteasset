@@ -5,11 +5,11 @@ ParticleEmitter {
     seed: 302
     authoringMode: "ModuleStack"
     boundsPolicy: "AuthoredConservative"
-    boundsMin: [-6, -6, -6]
-    boundsMax: [6, 6, 6]
+    boundsMin: [-12, -12, -12]
+    boundsMax: [12, 12, 12]
     warmStartSeconds: 0
     looping: false
-    duration: 1.60
+    duration: 3.0
     significancePolicy: "Cosmetic"
     Emitter {
         id: "exp_flash"
@@ -40,44 +40,44 @@ ParticleEmitter {
             moduleForces: false
             moduleTextureSheet: false
             moduleSubEmitters: false
-            maxParticles: 8
+            maxParticles: 12
             emissionRate: 0
             rateOverDistance: 0
             teleportThreshold: 10
             startDelay: 0
             prewarmTime: 0
             emitterVelocityInheritance: 0
-            duration: 1.60
+            duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 3
+            burstCount: 4
             burstInterval: 0
             materialAsset: "7300000000005000003"
-            lifetime: [0.07, 0.14]
+            lifetime: [0.08, 0.16]
             speed: [0.2, 1.0]
             acceleration: [0, 0, 0]
             gravityModifier: 0
             drag: 0
             shape: "Cone"
             coneAngle: 0.65
-            radius: 0.15
+            radius: 0.20
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [2.0, 2.6]
-            endSize: [0.4, 0.7]
+            startSize: [3.0, 4.2]
+            endSize: [0.6, 1.0]
             startRotation: [0, 6.28318]
             angularVelocity: [0, 0]
             blendMode: "Additive"
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false
-            softnessDistance: 0.50
+            softnessDistance: 0.15
             startColor: [1.0, 0.90, 0.48, 1.0]
             endColor: [1.0, 0.45, 0.08, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [9.5, 5.8, 1.8] }
-                ColorStop { time: 1.0 linearRGB: [2.5, 0.8, 0.12] }
+                ColorStop { time: 0.0 linearRGB: [42.0, 26.0, 8.0] }
+                ColorStop { time: 1.0 linearRGB: [12.0, 3.5, 0.4] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
@@ -112,31 +112,31 @@ ParticleEmitter {
             moduleForces: true
             moduleTextureSheet: true
             moduleSubEmitters: false
-            maxParticles: 24
+            maxParticles: 36
             emissionRate: 0
             rateOverDistance: 0
             teleportThreshold: 10
             startDelay: 0
             prewarmTime: 0
             emitterVelocityInheritance: 0
-            duration: 1.60
+            duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 14
+            burstCount: 22
             burstInterval: 0
             materialAsset: "7300000000005000001"
-            lifetime: [0.32, 0.68]
-            speed: [2.5, 6.8]
+            lifetime: [0.45, 0.95]
+            speed: [3.5, 10.5]
             acceleration: [0, 0, 0]
-            gravityModifier: -0.15
-            drag: 2.2
+            gravityModifier: -0.22
+            drag: 2.0
             shape: "Cone"
-            coneAngle: 1.25
-            radius: 0.25
+            coneAngle: 1.35
+            radius: 0.35
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [0.95, 1.40]
-            endSize: [2.40, 3.10]
+            startSize: [1.8, 2.6]
+            endSize: [4.2, 5.6]
             startRotation: [0, 6.28318]
             angularVelocity: [-1.2, 1.2]
             textureRows: 4
@@ -149,14 +149,15 @@ ParticleEmitter {
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false
-            softnessDistance: 0.65
+            softnessDistance: 0.20
             startColor: [1.0, 0.78, 0.32, 1.0]
             endColor: [1.0, 0.30, 0.04, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [6.0, 3.0, 0.75] }
-                ColorStop { time: 1.0 linearRGB: [1.8, 0.35, 0.04] }
+                ColorStop { time: 0.0 linearRGB: [32.0, 14.0, 2.4] }
+                ColorStop { time: 1.0 linearRGB: [10.0, 1.8, 0.12] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
+                AlphaStop { time: 0.55 alpha: 0.85 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }
@@ -190,31 +191,31 @@ ParticleEmitter {
             moduleForces: true
             moduleTextureSheet: true
             moduleSubEmitters: false
-            maxParticles: 32
+            maxParticles: 48
             emissionRate: 0
             rateOverDistance: 0
             teleportThreshold: 10
             startDelay: 0
             prewarmTime: 0
             emitterVelocityInheritance: 0
-            duration: 1.60
+            duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 18
+            burstCount: 28
             burstInterval: 0
             materialAsset: "7300000000005000002"
-            lifetime: [0.75, 1.45]
-            speed: [2.0, 5.5]
+            lifetime: [1.40, 2.80]
+            speed: [2.8, 8.2]
             acceleration: [0, 0, 0]
-            gravityModifier: -0.25
-            drag: 1.7
+            gravityModifier: -0.45
+            drag: 1.35
             shape: "Cone"
-            coneAngle: 1.15
-            radius: 0.35
+            coneAngle: 1.25
+            radius: 0.45
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [0.95, 1.40]
-            endSize: [3.40, 4.40]
+            startSize: [1.8, 2.8]
+            endSize: [5.8, 8.2]
             startRotation: [0, 6.28318]
             angularVelocity: [-0.9, 0.9]
             textureRows: 4
@@ -227,14 +228,15 @@ ParticleEmitter {
             simulationSpace: "World"
             orientation: "CameraFacing"
             castShadows: false
-            softnessDistance: 0.85
-            startColor: [0.38, 0.36, 0.34, 0.48]
-            endColor: [0.55, 0.53, 0.50, 0.0]
+            softnessDistance: 0.25
+            startColor: [0.35, 0.32, 0.30, 0.92]
+            endColor: [1.25, 1.20, 1.15, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [0.38, 0.36, 0.34] }
-                ColorStop { time: 1.0 linearRGB: [0.55, 0.53, 0.50] }
-                AlphaStop { time: 0.0 alpha: 0.48 }
+                ColorStop { time: 0.0 linearRGB: [0.35, 0.32, 0.30] }
+                ColorStop { time: 1.0 linearRGB: [1.25, 1.20, 1.15] }
+                AlphaStop { time: 0.0 alpha: 0.92 }
+                AlphaStop { time: 0.45 alpha: 0.72 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }
@@ -268,43 +270,43 @@ ParticleEmitter {
             moduleForces: true
             moduleTextureSheet: false
             moduleSubEmitters: false
-            maxParticles: 48
+            maxParticles: 64
             emissionRate: 0
             rateOverDistance: 0
             teleportThreshold: 10
             startDelay: 0
             prewarmTime: 0
             emitterVelocityInheritance: 0
-            duration: 1.60
+            duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 34
+            burstCount: 48
             burstInterval: 0
             materialAsset: "7300000000005000004"
-            lifetime: [0.28, 0.72]
-            speed: [8.0, 22.0]
+            lifetime: [0.40, 1.05]
+            speed: [12.0, 30.0]
             acceleration: [0, 0, 0]
-            gravityModifier: 1.6
-            drag: 0.45
+            gravityModifier: 1.5
+            drag: 0.40
             shape: "Cone"
-            coneAngle: 1.25
-            radius: 0.20
+            coneAngle: 1.35
+            radius: 0.25
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [0.045, 0.085]
-            endSize: [0.01, 0.02]
+            startSize: [0.08, 0.14]
+            endSize: [0.02, 0.03]
             blendMode: "Additive"
             simulationSpace: "World"
             orientation: "VelocityAligned"
             velocityStretch: 0.8
             castShadows: false
-            softnessDistance: 0.25
+            softnessDistance: 0.20
             startColor: [1.0, 0.82, 0.36, 1.0]
             endColor: [1.0, 0.25, 0.03, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [6.5, 3.6, 0.9] }
-                ColorStop { time: 1.0 linearRGB: [1.5, 0.25, 0.03] }
+                ColorStop { time: 0.0 linearRGB: [36.0, 19.0, 4.5] }
+                ColorStop { time: 1.0 linearRGB: [10.0, 2.0, 0.15] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }

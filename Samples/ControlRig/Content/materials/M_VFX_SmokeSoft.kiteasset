@@ -70,7 +70,7 @@ Material {
             type: "SoftParticleFade"
             editorPos: [-240, 280]
             inputs {
-                Pin { name: "depthDistance" type: "Float" default: 0.8 }
+                Pin { name: "depthDistance" type: "Float" default: 0.25 }
             }
             outputs {
                 Pin { name: "fade" type: "Float" }

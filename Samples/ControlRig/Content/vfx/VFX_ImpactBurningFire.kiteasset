@@ -1,0 +1,173 @@
+# KiteFileIdentity: 1 7300000000006000005
+ParticleEmitter {
+    schemaVersion: 3
+    name: "VFX_ImpactBurningFire"
+    seed: 305
+    authoringMode: "ModuleStack"
+    boundsPolicy: "AuthoredConservative"
+    boundsMin: [-6, -2, -6]
+    boundsMax: [6, 12, 6]
+    warmStartSeconds: 0
+    looping: false
+    duration: 4.8
+    significancePolicy: "Cosmetic"
+    Emitter {
+        id: "burn_flames"
+        name: "Impact Burning Flames"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 2
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_fire_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_FireFlipbook.kiteasset"
+        materialAssetUUID: "7300000000005000001"
+        Config {
+            name: "Impact Burning Flames"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: true
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 72
+            emissionRate: 14
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 3.6
+            looping: false
+            playOnAwake: true
+            burstCount: 4
+            burstInterval: 0
+            materialAsset: "7300000000005000001"
+            lifetime: [0.45, 0.85]
+            speed: [1.2, 2.8]
+            acceleration: [0, 0, 0]
+            gravityModifier: -0.18
+            drag: 0.6
+            shape: "Cone"
+            coneAngle: 0.45
+            radius: 0.45
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [0.85, 1.35]
+            endSize: [1.45, 2.15]
+            startRotation: [0, 6.28318]
+            angularVelocity: [-0.9, 0.9]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            subFrameBlending: true
+            flipbookLoopMode: "Clamp"
+            blendMode: "Additive"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.20
+            startColor: [1.0, 0.72, 0.24, 0.95]
+            endColor: [1.0, 0.25, 0.04, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [24.0, 9.5, 1.6] }
+                ColorStop { time: 1.0 linearRGB: [7.5, 1.2, 0.10] }
+                AlphaStop { time: 0.0 alpha: 0.95 }
+                AlphaStop { time: 0.65 alpha: 0.65 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+    Emitter {
+        id: "burn_smoke"
+        name: "Impact Burning Smoke"
+        enabled: true
+        triggerOnly: false
+        requestedRoute: "Auto"
+        outputKind: "Billboard"
+        sortLayer: 0
+        sortOrder: 0
+        translation: [0, 0, 0]
+        rotation: [1, 0, 0, 0]
+        scale: [1, 1, 1]
+        textureRef: "textures/vfx_smoke_flipbook.png"
+        useTexture: true
+        useNormalMap: false
+        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
+        materialAssetUUID: "7300000000005000002"
+        Config {
+            name: "Impact Burning Smoke"
+            moduleEmission: true
+            moduleShape: true
+            moduleSize: true
+            moduleSpeed: true
+            moduleColor: true
+            moduleAlpha: true
+            moduleRotation: true
+            moduleForces: true
+            moduleTextureSheet: true
+            moduleSubEmitters: false
+            maxParticles: 72
+            emissionRate: 10
+            rateOverDistance: 0
+            teleportThreshold: 10
+            startDelay: 0
+            prewarmTime: 0
+            emitterVelocityInheritance: 0
+            duration: 4.2
+            looping: false
+            playOnAwake: true
+            burstCount: 4
+            burstInterval: 0
+            materialAsset: "7300000000005000002"
+            lifetime: [1.4, 2.4]
+            speed: [1.6, 3.4]
+            acceleration: [0, 0, 0]
+            gravityModifier: -0.35
+            drag: 0.8
+            shape: "Cone"
+            coneAngle: 0.55
+            radius: 0.55
+            surfaceOnly: false
+            direction: [0, 1, 0]
+            startSize: [1.0, 1.5]
+            endSize: [3.2, 4.8]
+            startRotation: [0, 6.28318]
+            angularVelocity: [-0.7, 0.7]
+            textureRows: 4
+            textureCols: 4
+            totalFrames: 16
+            animationCycles: 1.0
+            subFrameBlending: true
+            flipbookLoopMode: "Clamp"
+            blendMode: "Alpha"
+            simulationSpace: "World"
+            orientation: "CameraFacing"
+            castShadows: false
+            softnessDistance: 0.25
+            startColor: [0.28, 0.26, 0.25, 0.78]
+            endColor: [0.75, 0.72, 0.68, 0.0]
+            useLinearColorGradient: true
+            LinearColorGradient {
+                ColorStop { time: 0.0 linearRGB: [0.28, 0.26, 0.25] }
+                ColorStop { time: 1.0 linearRGB: [0.75, 0.72, 0.68] }
+                AlphaStop { time: 0.0 alpha: 0.0 }
+                AlphaStop { time: 0.15 alpha: 0.78 }
+                AlphaStop { time: 0.65 alpha: 0.52 }
+                AlphaStop { time: 1.0 alpha: 0.0 }
+            }
+        }
+    }
+}
