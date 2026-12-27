@@ -53,7 +53,11 @@ namespace Kite::Passes {
 
         nri::Descriptor* softDepthSRV = (useSoftDepth && softDepthTex && softDepthTex->IsValid())
             ? softDepthTex->GetSRV() : whiteTex->GetSRV();
-        nri::Descriptor* opaqueColorSRV = blackTex->GetSRV();
+        nri::Descriptor* opaqueColorSRV = (fs.CopyRefraction && fs.OpaqueSceneColor && fs.OpaqueSceneColor->IsValid() && fs.OpaqueSceneColor->GetSRV())
+            ? fs.OpaqueSceneColor->GetSRV() : blackTex->GetSRV();
+        nri::Descriptor* cascSRV = ResolveCascadeSRV(fs, *whiteTex);
+        nri::Descriptor* localSRV = ResolveLocalShadowSRV(fs, *whiteTex);
+        nri::Descriptor* cloudShadowSRV = ResolveCloudShadowSRV(fs, *whiteTex);
         nri::Descriptor* fogIntSRV = (useFog && fs.FroxelIntegratedTex && fs.FroxelIntegratedTex->IsValid())
             ? fs.FroxelIntegratedTex->GetSRV() : emptyFog->GetSRV();
         nri::Descriptor* fogMediaSRV = (useFog && fs.ResolvedFogMediaTex && fs.ResolvedFogMediaTex->IsValid())
@@ -71,11 +75,10 @@ namespace Kite::Passes {
         }
         if (!hasStageDraws) return true;
 
-        nri::Descriptor* cloudShadowSRV = RHI::RHIMaterial::GetDefaultWhiteTexture()
-            ? RHI::RHIMaterial::GetDefaultWhiteTexture()->GetSRV() : nullptr;
         if (!cloudShadowSRV ||
-            !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.Space2Set, 1u, 0u, {
-                opaqueColorSRV, softDepthSRV}) ||
+            !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.Space2Set, 0u, 0u, {
+                defaultIrr->GetSRV(), defaultPref->GetSRV(), defaultBRDF->GetSRV(),
+                cascSRV, localSRV, opaqueColorSRV, softDepthSRV}) ||
             !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.Space5Set, 0u, 0u, {
                 fogIntSRV, fogMediaSRV, cloudShadowSRV}) ||
             !UpdateSpace3Set(activeSlot, fs)) {
@@ -102,6 +105,8 @@ namespace Kite::Passes {
                 !graph.DeclareRead(passName, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV()) ||
                 !graph.DeclareRead(passName, fogCBV) ||
                 !graph.DeclareRead(passName, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV()) ||
+                !graph.DeclareRead(passName, ResolveCascadeCBV(fs, m_DisabledCascadeCBV)) ||
+                !graph.DeclareRead(passName, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV)) ||
                 !graph.DeclareRead(passName, activeSlot.DrawCBVBuffer.GetCBV()) ||
                 !graph.DeclareBuffer(passName, m_QuadIndexBuffer.AcquireLease(), RHIAccess::IndexBuffer) ||
                 !graph.DeclareRead(passName, activeSlot.Space2Set) ||
@@ -111,10 +116,13 @@ namespace Kite::Passes {
                 !graph.DeclareRead(passName, defaultIrr->GetSRV()) ||
                 !graph.DeclareRead(passName, defaultPref->GetSRV()) ||
                 !graph.DeclareRead(passName, defaultBRDF->GetSRV()) ||
+                !graph.DeclareRead(passName, cascSRV) ||
+                !graph.DeclareRead(passName, localSRV) ||
                 !graph.DeclareRead(passName, opaqueColorSRV) ||
                 !graph.DeclareRead(passName, softDepthSRV) ||
                 !graph.DeclareRead(passName, fogIntSRV) ||
                 !graph.DeclareRead(passName, fogMediaSRV) ||
+                !graph.DeclareRead(passName, cloudShadowSRV) ||
                 !graph.DeclareBuffer(passName, activeSlot.ParticlesBuffer.AcquireLease(), RHIAccess::ShaderResourceRead) ||
                 !graph.DeclareBuffer(passName, activeSlot.IndicesBuffer.AcquireLease(), RHIAccess::ShaderResourceRead) ||
                 !graph.DeclareBuffer(passName, activeSlot.RibbonNodesBuffer.IsValid() ? activeSlot.RibbonNodesBuffer.AcquireLease() : m_DummyRibbonBuffer.AcquireLease(), RHIAccess::ShaderResourceRead) ||
@@ -343,6 +351,8 @@ namespace Kite::Passes {
                 !graph.DeclareRead(passName, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV()) ||
                 !graph.DeclareRead(passName, m_DisabledFogCBV.GetCBV()) ||
                 !graph.DeclareRead(passName, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV()) ||
+                !graph.DeclareRead(passName, ResolveCascadeCBV(fs, m_DisabledCascadeCBV)) ||
+                !graph.DeclareRead(passName, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV)) ||
                 !graph.DeclareRead(passName, activeSlot.Space2Set) ||
                 !graph.DeclareRead(passName, activeSlot.Space5Set) ||
                 !DeclareSpace3Reads(graph, passName, fs, activeSlot)) {
@@ -411,6 +421,8 @@ namespace Kite::Passes {
             commands.SetRootDescriptor(3u, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
             commands.SetRootDescriptor(4u, m_DisabledFogCBV.GetCBV());
             commands.SetRootDescriptor(5u, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV());
+            commands.SetRootDescriptor(6u, ResolveCascadeCBV(fs, m_DisabledCascadeCBV));
+            commands.SetRootDescriptor(7u, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV));
             currentLayout = &m_PipelineLayout;
             currentSpace7Set = activeSlot.Space7Set;
             return recorder.BindDescriptor(1u, activeSlot.Space2Set, nri::BindPoint::GRAPHICS) &&
@@ -515,6 +527,8 @@ namespace Kite::Passes {
                 commands.SetRootDescriptor(3u, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
                 commands.SetRootDescriptor(4u, m_DisabledFogCBV.GetCBV());
                 commands.SetRootDescriptor(5u, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV());
+                commands.SetRootDescriptor(6u, ResolveCascadeCBV(fs, m_DisabledCascadeCBV));
+                commands.SetRootDescriptor(7u, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV));
                 if (!recorder.BindDescriptor(1u, activeSlot.Space2Set, nri::BindPoint::GRAPHICS) ||
                     !recorder.BindDescriptor(2u, activeSlot.Space5Set, nri::BindPoint::GRAPHICS) ||
                     !recorder.BindDescriptor(3u, activeSlot.Space7Set, nri::BindPoint::GRAPHICS) ||
@@ -575,6 +589,8 @@ namespace Kite::Passes {
             commands.SetRootDescriptor(3u, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
             commands.SetRootDescriptor(4u, m_DisabledFogCBV.GetCBV());
             commands.SetRootDescriptor(5u, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV());
+            commands.SetRootDescriptor(6u, ResolveCascadeCBV(fs, m_DisabledCascadeCBV));
+            commands.SetRootDescriptor(7u, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV));
             currentLayout = &m_PipelineLayout;
             currentSpace7Set = activeSlot.Space7Set;
             return recorder.BindDescriptor(1u, activeSlot.Space2Set, nri::BindPoint::GRAPHICS) &&

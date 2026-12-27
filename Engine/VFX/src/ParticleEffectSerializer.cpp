@@ -234,6 +234,11 @@ namespace Kite {
         block.SetFloat("wrapLighting", config.WrapLighting);
         block.SetFloat("scatteringFactor", config.ScatteringFactor);
         block.SetFloat("normalMapStrength", config.NormalMapStrength);
+        if (!config.ReceiveShadows) block.SetBool("receiveShadows", false);
+        if (std::abs(config.ShadowStrength - 0.85f) > 1e-4f) block.SetFloat("shadowStrength", config.ShadowStrength);
+        if (std::abs(config.VolumetricSoftness - 1.0f) > 1e-4f) block.SetFloat("volumetricSoftness", config.VolumetricSoftness);
+        if (config.HeatDistortionEnabled) block.SetBool("heatDistortionEnabled", true);
+        if (config.DistortionStrength > 0.0f) block.SetFloat("distortionStrength", config.DistortionStrength);
         block.SetBool("nearFadeEnabled", config.NearFadeEnabled);
         block.SetFloat("nearFadeStart", config.NearFadeStart);
         block.SetFloat("nearFadeEnd", config.NearFadeEnd);
@@ -479,6 +484,15 @@ namespace Kite {
         }
         if (emitter.Resources.UseFlowMap || !emitter.Resources.FlowMapPath.empty()) {
             eBlock->SetBool("useFlowMap", emitter.Resources.UseFlowMap);
+        }
+        if (!emitter.Resources.SixPointPosMapPath.empty()) {
+            eBlock->SetString("sixPointPosMapRef", emitter.Resources.SixPointPosMapPath);
+        }
+        if (!emitter.Resources.SixPointNegMapPath.empty()) {
+            eBlock->SetString("sixPointNegMapRef", emitter.Resources.SixPointNegMapPath);
+        }
+        if (emitter.Resources.UseSixPointLightmap || !emitter.Resources.SixPointPosMapPath.empty() || !emitter.Resources.SixPointNegMapPath.empty()) {
+            eBlock->SetBool("useSixPointLightmap", emitter.Resources.UseSixPointLightmap);
         }
 
         if (!emitter.Resources.MaterialPath.empty()) {

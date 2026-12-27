@@ -69,6 +69,8 @@ namespace Kite::Passes {
         m_GraphDefaultSampler.Shutdown();
         m_DummyDecalHashTexture.Shutdown();
         m_DisabledProbeCBV.Shutdown();
+        m_DisabledCascadeCBV.Shutdown();
+        m_DisabledLocalShadowCBV.Shutdown();
         m_DisabledDDGICBV.Shutdown();
         m_DisabledFogCBV.Shutdown();
         m_DummyClusterLightsBuffer.Shutdown();
@@ -157,7 +159,7 @@ namespace Kite::Passes {
         // Reflect & audit space7 contract and root signature DWORD budget (<= 64 DWORDs, 0 push constants)
         m_ReflectionAudit = {};
         m_ReflectionAudit.RootConstantCount = 0;
-        m_ReflectionAudit.RootDescriptorCount = 6; // b0, b1, b2, b6, b7, b8
+        m_ReflectionAudit.RootDescriptorCount = 8; // b0, b1, b2, b6, b7, b8, b4, b5
         m_ReflectionAudit.DescriptorSetCount = 5;  // space1, space2, space5, space7, space3
         m_ReflectionAudit.TotalRootSignatureDwords =
             m_ReflectionAudit.RootConstantCount +
@@ -192,22 +194,27 @@ namespace Kite::Passes {
 
     bool VFXTranslucentPass::CreatePipelineLayout() {
         // Zero Push Constants (0/128B Vulkan limit).
-        // 6 Root CBVs on space0 -> 12 DWORDs
-        nri::RootDescriptorDesc rootDescs[6]{};
+        // 8 Root CBVs on space0 -> 16 DWORDs (total 21/64 DWORDs)
+        nri::RootDescriptorDesc rootDescs[8]{};
         rootDescs[0] = {0u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::ALL};             // b0: VFXDrawConstants
         rootDescs[1] = {1u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::ALL};             // b1: SceneConstants
         rootDescs[2] = {2u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::FRAGMENT_SHADER}; // b2: MultiLightBuffer
         rootDescs[3] = {6u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::FRAGMENT_SHADER}; // b6: ReflectionProbeBuffer
         rootDescs[4] = {7u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::FRAGMENT_SHADER}; // b7: VolumetricFogConstants
         rootDescs[5] = {8u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::FRAGMENT_SHADER}; // b8: DDGIConstants
+        rootDescs[6] = {4u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::FRAGMENT_SHADER}; // b4: CascadeReceiver
+        rootDescs[7] = {5u, nri::DescriptorType::CONSTANT_BUFFER, nri::StageBits::FRAGMENT_SHADER}; // b5: LocalShadowReceiver
 
-        nri::RootSamplerDesc rootSamplers[2]{};
+        nri::RootSamplerDesc rootSamplers[3]{};
         rootSamplers[0].registerIndex = 0u;
         rootSamplers[0].desc = RHISamplerDesc::Bilinear(RHIAddressMode::ClampToEdge).ToNRIDesc();
         rootSamplers[0].shaderStages = nri::StageBits::FRAGMENT_SHADER;
         rootSamplers[1].registerIndex = 1u;
         rootSamplers[1].desc = RHISamplerDesc::Bilinear(RHIAddressMode::Repeat).ToNRIDesc();
         rootSamplers[1].shaderStages = nri::StageBits::FRAGMENT_SHADER;
+        rootSamplers[2].registerIndex = 2u;
+        rootSamplers[2].desc = RHISamplerDesc::ShadowPCF().ToNRIDesc();
+        rootSamplers[2].shaderStages = nri::StageBits::FRAGMENT_SHADER;
 
         // Set 0 -> space1 (Particle textures t0..t2)
         nri::DescriptorRangeDesc space1Range{};
@@ -217,18 +224,13 @@ namespace Kite::Passes {
         space1Range.shaderStages = nri::StageBits::FRAGMENT_SHADER;
         space1Range.flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
 
-        // Set 1 -> space2 (IBL t0..t2 + OpaqueSceneColor/Depth t5..t6)
-        nri::DescriptorRangeDesc space2Ranges[2]{};
-        space2Ranges[0].baseRegisterIndex = 0u;
-        space2Ranges[0].descriptorNum = 3u;
-        space2Ranges[0].descriptorType = nri::DescriptorType::TEXTURE;
-        space2Ranges[0].shaderStages = nri::StageBits::FRAGMENT_SHADER;
-        space2Ranges[0].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
-        space2Ranges[1].baseRegisterIndex = 5u;
-        space2Ranges[1].descriptorNum = 2u;
-        space2Ranges[1].descriptorType = nri::DescriptorType::TEXTURE;
-        space2Ranges[1].shaderStages = nri::StageBits::FRAGMENT_SHADER;
-        space2Ranges[1].flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
+        // Set 1 -> space2 (IBL t0..t2 + CascadeDepth t3 + LocalShadowAtlas t4 + OpaqueSceneColor/Depth t5..t6)
+        nri::DescriptorRangeDesc space2Range{};
+        space2Range.baseRegisterIndex = 0u;
+        space2Range.descriptorNum = 7u;
+        space2Range.descriptorType = nri::DescriptorType::TEXTURE;
+        space2Range.shaderStages = nri::StageBits::FRAGMENT_SHADER;
+        space2Range.flags = nri::DescriptorRangeBits::PARTIALLY_BOUND;
 
         // Set 2 -> space5 (FroxelFog t0..t1 + CloudShadowMap t2)
         nri::DescriptorRangeDesc space5Range{};
@@ -256,7 +258,7 @@ namespace Kite::Passes {
 
         nri::DescriptorSetDesc sets[5]{};
         sets[0] = {1u, &space1Range, 1u};
-        sets[1] = {2u, space2Ranges, 2u};
+        sets[1] = {2u, &space2Range, 1u};
         sets[2] = {5u, &space5Range, 1u};
         sets[3] = {7u, &space7Range, 1u};
         sets[4] = {3u, &space3Range, 1u};
@@ -266,9 +268,9 @@ namespace Kite::Passes {
         layoutDesc.rootConstants = nullptr;
         layoutDesc.rootConstantNum = 0u;
         layoutDesc.rootDescriptors = rootDescs;
-        layoutDesc.rootDescriptorNum = 6u;
+        layoutDesc.rootDescriptorNum = 8u;
         layoutDesc.rootSamplers = rootSamplers;
-        layoutDesc.rootSamplerNum = 2u;
+        layoutDesc.rootSamplerNum = 3u;
         layoutDesc.descriptorSets = sets;
         layoutDesc.descriptorSetNum = 5u;
         layoutDesc.shaderStages = nri::StageBits::VERTEX_SHADER | nri::StageBits::FRAGMENT_SHADER;
@@ -377,6 +379,16 @@ namespace Kite::Passes {
         const RHIReflectionProbeBufferData disabledProbes{};
         if (!m_DisabledProbeCBV.Init(RHIBufferDesc::Constant(
                 sizeof(disabledProbes), RHIMemoryLocation::HostUpload, "VFX_DisabledProbeCBV"), &disabledProbes)) {
+            return false;
+        }
+        const RHICascadeConstants disabledCascade{};
+        if (!m_DisabledCascadeCBV.Init(RHIBufferDesc::Constant(
+                sizeof(disabledCascade), RHIMemoryLocation::HostUpload, "VFX_DisabledCascadeCBV"), &disabledCascade)) {
+            return false;
+        }
+        const RHILocalShadowConstants disabledLocalShadow{};
+        if (!m_DisabledLocalShadowCBV.Init(RHIBufferDesc::Constant(
+                sizeof(disabledLocalShadow), RHIMemoryLocation::HostUpload, "VFX_DisabledLocalShadowCBV"), &disabledLocalShadow)) {
             return false;
         }
         {
@@ -828,277 +840,6 @@ namespace Kite::Passes {
         slot.VelocityMatSliceCapacity = newCap;
         UpdateSlotTelemetry(slot);
         return true;
-    }
-
-    nri::Pipeline* VFXTranslucentPass::GetOrCreatePipeline(VFXBlendMode blendMode,
-                                                             nri::Format colorFormat,
-                                                             nri::Format depthFormat,
-                                                             uint8_t sampleCount,
-                                                             bool reactivePass,
-                                                             VFXGeometryMode geometryMode,
-                                                             bool normalPass,
-                                                             CullMode cull,
-                                                             bool depthWrite,
-                                                             bool reflectionTerms,
-                                                             bool sssTerms,
-                                                             bool reverseWinding,
-                                                             bool receiverPrepPass,
-                                                             bool depthEqual,
-                                                             bool offscreenAccum) {
-        const RHIShaderBytecode* vsBytecode = &m_VertexShader;
-        if (geometryMode == VFXGeometryMode::Ribbon) {
-            vsBytecode = &m_RibbonVertexShader;
-        } else if (geometryMode == VFXGeometryMode::Mesh) {
-            vsBytecode = &m_MeshVertexShader;
-        }
-        const RHIShaderBytecode& psBytecode = receiverPrepPass
-            ? m_ReceiverPrepPixelShader
-            : (normalPass
-                ? m_NormalPixelShader
-                : (reactivePass ? m_ReactivePixelShader : m_PixelShader));
-
-        if (!m_PipelineLayout.IsValid() || !vsBytecode->IsValid() || !psBytecode.IsValid()) {
-            return nullptr;
-        }
-
-        RHIGraphicsPipelineDesc gfxDesc;
-        gfxDesc.Layout = &m_PipelineLayout;
-        gfxDesc.Shaders = {*vsBytecode, psBytecode};
-
-        gfxDesc.Rasterizer.FillMode = nri::FillMode::SOLID;
-        if (geometryMode == VFXGeometryMode::Mesh) {
-            if (cull == CullMode::Back) gfxDesc.Rasterizer.CullMode = nri::CullMode::BACK;
-            else if (cull == CullMode::Front) gfxDesc.Rasterizer.CullMode = nri::CullMode::FRONT;
-            else gfxDesc.Rasterizer.CullMode = nri::CullMode::NONE;
-            gfxDesc.Rasterizer.FrontCounterClockwise = !reverseWinding;
-        } else {
-            gfxDesc.Rasterizer.CullMode = nri::CullMode::NONE;
-            gfxDesc.Rasterizer.FrontCounterClockwise = false;
-        }
-
-        gfxDesc.DepthStencil.DepthTestEnable = true;
-        if (receiverPrepPass) {
-            gfxDesc.DepthStencil.DepthWriteEnable = true;
-            gfxDesc.DepthStencil.DepthCompareOp = nri::CompareOp::GREATER;
-        } else if (normalPass) {
-            gfxDesc.DepthStencil.DepthWriteEnable = depthWrite;
-            gfxDesc.DepthStencil.DepthCompareOp = depthWrite ? nri::CompareOp::GREATER : nri::CompareOp::GREATER_EQUAL;
-        } else if (depthEqual && !reactivePass) {
-            gfxDesc.DepthStencil.DepthWriteEnable = false;
-            gfxDesc.DepthStencil.DepthCompareOp = nri::CompareOp::EQUAL;
-        } else {
-            const bool writeDepth = !reactivePass && (blendMode == VFXBlendMode::Cutout || depthWrite);
-            gfxDesc.DepthStencil.DepthWriteEnable = writeDepth;
-            gfxDesc.DepthStencil.DepthCompareOp = (geometryMode == VFXGeometryMode::Mesh && writeDepth)
-                ? nri::CompareOp::GREATER
-                : nri::CompareOp::GREATER_EQUAL;
-        }
-        gfxDesc.DepthStencil.DepthStencilFormat = depthFormat;
-
-        if (receiverPrepPass) {
-            gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::Opaque(), RHIBlendAttachmentDesc::Opaque() };
-            gfxDesc.ColorAttachmentFormats = { nri::Format::RGBA16_SFLOAT, nri::Format::R32_UINT };
-            gfxDesc.SampleCount = sampleCount;
-            gfxDesc.VertexInput = (geometryMode == VFXGeometryMode::Mesh)
-                ? VertexLayoutContract::GetCanonicalVertexInputDesc()
-                : RHIVertexInputDesc{};
-            return RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(gfxDesc);
-        }
-
-        RHIBlendAttachmentDesc blendDesc;
-        if (normalPass) {
-            blendDesc = RHIBlendAttachmentDesc::Opaque();
-        } else if (reactivePass) {
-            blendDesc.BlendEnabled = true;
-            blendDesc.SrcColor = nri::BlendFactor::ONE;
-            blendDesc.DstColor = nri::BlendFactor::ONE;
-            blendDesc.ColorOp = nri::BlendOp::MAX;
-            blendDesc.SrcAlpha = nri::BlendFactor::ONE;
-            blendDesc.DstAlpha = nri::BlendFactor::ONE;
-            blendDesc.AlphaOp = nri::BlendOp::MAX;
-        } else {
-            switch (blendMode) {
-                case VFXBlendMode::Additive:
-                    if (offscreenAccum) {
-                        blendDesc.BlendEnabled = true;
-                        blendDesc.SrcColor = nri::BlendFactor::SRC_ALPHA;
-                        blendDesc.DstColor = nri::BlendFactor::ONE;
-                        blendDesc.ColorOp = nri::BlendOp::ADD;
-                        blendDesc.SrcAlpha = nri::BlendFactor::ZERO;
-                        blendDesc.DstAlpha = nri::BlendFactor::ONE;
-                        blendDesc.AlphaOp = nri::BlendOp::ADD;
-                    } else {
-                        blendDesc = RHIBlendAttachmentDesc::Additive();
-                    }
-                    break;
-                case VFXBlendMode::PremultipliedAlpha:
-                    blendDesc = RHIBlendAttachmentDesc::PremultipliedAlpha();
-                    if (offscreenAccum) {
-                        blendDesc.SrcAlpha = nri::BlendFactor::ZERO;
-                    }
-                    break;
-                case VFXBlendMode::Multiply:
-                    blendDesc.BlendEnabled = true;
-                    blendDesc.SrcColor = nri::BlendFactor::DST_COLOR;
-                    blendDesc.DstColor = nri::BlendFactor::ZERO;
-                    blendDesc.ColorOp = nri::BlendOp::ADD;
-                    blendDesc.SrcAlpha = nri::BlendFactor::DST_ALPHA;
-                    blendDesc.DstAlpha = nri::BlendFactor::ZERO;
-                    blendDesc.AlphaOp = nri::BlendOp::ADD;
-                    break;
-                case VFXBlendMode::Cutout:
-                    blendDesc = RHIBlendAttachmentDesc::Opaque();
-                    break;
-                case VFXBlendMode::AlphaBlend:
-                default:
-                    blendDesc = RHIBlendAttachmentDesc::AlphaBlend();
-                    if (offscreenAccum) {
-                        blendDesc.SrcAlpha = nri::BlendFactor::ZERO;
-                    }
-                    break;
-            }
-        }
-
-        gfxDesc.ColorAttachments = {blendDesc};
-        gfxDesc.ColorAttachmentFormats = {colorFormat};
-        if (!normalPass && !reactivePass) {
-            RHIBlendAttachmentDesc unusedMRT = RHIBlendAttachmentDesc::Opaque();
-            unusedMRT.ColorWriteMask = nri::ColorWriteBits::NONE;
-            if (reflectionTerms) {
-                for (int i = 0; i < 2; ++i) {
-                    gfxDesc.ColorAttachments.push_back(unusedMRT);
-                    gfxDesc.ColorAttachmentFormats.push_back(nri::Format::RGBA16_SFLOAT);
-                }
-            }
-            if (sssTerms) {
-                for (int i = 0; i < 3; ++i) {
-                    gfxDesc.ColorAttachments.push_back(unusedMRT);
-                    gfxDesc.ColorAttachmentFormats.push_back(nri::Format::RGBA16_SFLOAT);
-                }
-            }
-        }
-        gfxDesc.SampleCount = sampleCount;
-        // Billboard & Ribbon pull from space7 StructuredBuffers; Mesh uses canonical 64B RHIVertex3D
-        gfxDesc.VertexInput = (geometryMode == VFXGeometryMode::Mesh)
-            ? VertexLayoutContract::GetCanonicalVertexInputDesc()
-            : RHIVertexInputDesc{};
-        return RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(gfxDesc);
-    }
-
-    nri::Pipeline* VFXTranslucentPass::GetOrCreateVelocityMeshPipeline(nri::Format depthFormat,
-                                                                       CullMode cull,
-                                                                       bool reverseWinding) {
-        if (!m_VelocityParticlePipelineLayout.IsValid() ||
-            !m_VelocityMeshVertexShader.IsValid() || !m_VelocityMeshPixelShader.IsValid()) {
-            return nullptr;
-        }
-        RHIGraphicsPipelineDesc gfxDesc;
-        gfxDesc.Layout = &m_VelocityParticlePipelineLayout;
-        gfxDesc.Shaders = {m_VelocityMeshVertexShader, m_VelocityMeshPixelShader};
-        gfxDesc.Rasterizer.FillMode = nri::FillMode::SOLID;
-        if (cull == CullMode::Back) gfxDesc.Rasterizer.CullMode = nri::CullMode::BACK;
-        else if (cull == CullMode::Front) gfxDesc.Rasterizer.CullMode = nri::CullMode::FRONT;
-        else gfxDesc.Rasterizer.CullMode = nri::CullMode::NONE;
-        gfxDesc.Rasterizer.FrontCounterClockwise = !reverseWinding;
-        gfxDesc.DepthStencil.DepthTestEnable = true;
-        gfxDesc.DepthStencil.DepthWriteEnable = false;
-        gfxDesc.DepthStencil.DepthCompareOp = nri::CompareOp::GREATER_EQUAL;
-        gfxDesc.DepthStencil.DepthStencilFormat = depthFormat;
-        gfxDesc.ColorAttachments = {
-            RHIBlendAttachmentDesc::Opaque(),
-            RHIBlendAttachmentDesc::Opaque()
-        };
-        gfxDesc.ColorAttachmentFormats = {
-            nri::Format::RG16_SFLOAT,
-            nri::Format::R32_SFLOAT
-        };
-        gfxDesc.SampleCount = 1;
-        gfxDesc.VertexInput = VertexLayoutContract::GetCanonicalVertexInputDesc();
-        return RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(gfxDesc);
-    }
-
-    bool VFXTranslucentPass::EnsureOffscreenTierTargets(VFXRenderResolution res, uint32_t fullW, uint32_t fullH) {
-        if (res == VFXRenderResolution::Full || fullW == 0u || fullH == 0u) return false;
-        const size_t tierIdx = (res == VFXRenderResolution::Quarter) ? 1u : 0u;
-        const uint32_t div = (res == VFXRenderResolution::Quarter) ? 4u : 2u;
-        const uint32_t offW = std::max(1u, fullW / div);
-        const uint32_t offH = std::max(1u, fullH / div);
-        auto& t = m_OffscreenTargets[tierIdx];
-        if (t.ColorTex.IsValid() && t.LinearDepthTex.IsValid() && t.DepthTex.IsValid() &&
-            t.Width == offW && t.Height == offH) {
-            return true;
-        }
-        t.ColorTex.Shutdown();
-        t.LinearDepthTex.Shutdown();
-        t.DepthTex.Shutdown();
-
-        auto colDesc = RHITextureDesc::RenderTarget2D(offW, offH, RHITextureFormat::RGBA16_FLOAT,
-            tierIdx == 0u ? "VFX_HalfColor" : "VFX_QuarterColor");
-        colDesc.Usage = colDesc.Usage | RHITextureUsage::ShaderResource;
-        auto linDesc = RHITextureDesc::RenderTarget2D(offW, offH, RHITextureFormat::RGBA16_FLOAT,
-            tierIdx == 0u ? "VFX_HalfLinearDepth" : "VFX_QuarterLinearDepth");
-        linDesc.Usage = linDesc.Usage | RHITextureUsage::ShaderResource;
-        auto depDesc = RHITextureDesc::DepthStencil2D(offW, offH, RHITextureFormat::D32_FLOAT,
-            tierIdx == 0u ? "VFX_HalfDepth" : "VFX_QuarterDepth");
-        if (!t.ColorTex.Init(colDesc) || !t.LinearDepthTex.Init(linDesc) || !t.DepthTex.Init(depDesc)) {
-            t.ColorTex.Shutdown();
-            t.LinearDepthTex.Shutdown();
-            t.DepthTex.Shutdown();
-            t.Width = 0u;
-            t.Height = 0u;
-            return false;
-        }
-        t.Width = offW;
-        t.Height = offH;
-        return true;
-    }
-
-    nri::Pipeline* VFXTranslucentPass::GetOrCreateOffscreenDepthDownsamplePipeline() {
-        if (!m_OffscreenLayout.IsValid() ||
-            !m_OffscreenFullscreenVS.IsValid() ||
-            !m_OffscreenDepthDownsamplePS.IsValid()) {
-            return nullptr;
-        }
-        RHIGraphicsPipelineDesc gfxDesc{};
-        gfxDesc.Layout = &m_OffscreenLayout;
-        gfxDesc.Shaders = { m_OffscreenFullscreenVS, m_OffscreenDepthDownsamplePS };
-        gfxDesc.Rasterizer.FillMode = nri::FillMode::SOLID;
-        gfxDesc.Rasterizer.CullMode = nri::CullMode::NONE;
-        gfxDesc.DepthStencil.DepthTestEnable = true;
-        gfxDesc.DepthStencil.DepthWriteEnable = true;
-        gfxDesc.DepthStencil.DepthCompareOp = nri::CompareOp::ALWAYS;
-        gfxDesc.DepthStencil.DepthStencilFormat = nri::Format::D32_SFLOAT;
-        gfxDesc.ColorAttachments = { RHIBlendAttachmentDesc::Opaque() };
-        gfxDesc.ColorAttachmentFormats = { nri::Format::RGBA16_SFLOAT };
-        gfxDesc.SampleCount = 1u;
-        return RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(gfxDesc);
-    }
-
-    nri::Pipeline* VFXTranslucentPass::GetOrCreateOffscreenCompositePipeline(nri::Format colorFormat) {
-        if (!m_OffscreenLayout.IsValid() ||
-            !m_OffscreenFullscreenVS.IsValid() ||
-            !m_OffscreenBilateralCompositePS.IsValid()) {
-            return nullptr;
-        }
-        RHIGraphicsPipelineDesc gfxDesc{};
-        gfxDesc.Layout = &m_OffscreenLayout;
-        gfxDesc.Shaders = { m_OffscreenFullscreenVS, m_OffscreenBilateralCompositePS };
-        gfxDesc.Rasterizer.FillMode = nri::FillMode::SOLID;
-        gfxDesc.Rasterizer.CullMode = nri::CullMode::NONE;
-        gfxDesc.DepthStencil.DepthTestEnable = false;
-        gfxDesc.DepthStencil.DepthWriteEnable = false;
-        gfxDesc.DepthStencil.DepthStencilFormat = nri::Format::UNKNOWN;
-        RHIBlendAttachmentDesc blend = RHIBlendAttachmentDesc::PremultipliedAlpha();
-        blend.SrcColor = nri::BlendFactor::ONE;
-        blend.DstColor = nri::BlendFactor::SRC_ALPHA;
-        blend.ColorOp = nri::BlendOp::ADD;
-        blend.SrcAlpha = nri::BlendFactor::ZERO;
-        blend.DstAlpha = nri::BlendFactor::ONE;
-        blend.AlphaOp = nri::BlendOp::ADD;
-        gfxDesc.ColorAttachments = { blend };
-        gfxDesc.ColorAttachmentFormats = { colorFormat };
-        gfxDesc.SampleCount = 1u;
-        return RHIPipelineCache::Get().GetOrCreateGraphicsPipeline(gfxDesc);
     }
 
 } // namespace Kite::Passes

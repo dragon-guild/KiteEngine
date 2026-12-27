@@ -102,6 +102,8 @@ namespace Kite {
         settings.NormalMapPath = resources.NormalMapPath;
         settings.MaterialPath = resources.MaterialPath;
         settings.FlowMapPath = resources.FlowMapPath;
+        settings.SixPointPosMapPath = resources.SixPointPosMapPath;
+        settings.SixPointNegMapPath = resources.SixPointNegMapPath;
         settings.BlendMode = ToVFXBlendMode(config.BlendMode);
         settings.ShadingModel = ToVFXShadingModel(config.ShadingModel);
         settings.AlphaCutoff = 0.5f;
@@ -109,12 +111,19 @@ namespace Kite {
         settings.UseTexture = resources.UseTexture && !resources.TexturePath.empty();
         settings.UseNormalMap = resources.UseNormalMap && !resources.NormalMapPath.empty();
         settings.UseFlowMap = resources.UseFlowMap && !resources.FlowMapPath.empty();
+        settings.UseSixPointLightmap = resources.UseSixPointLightmap &&
+            (!resources.SixPointPosMapPath.empty() || !resources.SixPointNegMapPath.empty());
         settings.FlowMapStrength = std::max(0.0f, config.FlowMapStrength);
 
         settings.LightingEnabled = config.LightingEnabled;
         settings.WrapLighting = config.WrapLighting;
         settings.ScatteringFactor = config.ScatteringFactor;
         settings.NormalMapStrength = config.NormalMapStrength;
+        settings.ReceiveShadows = config.ReceiveShadows;
+        settings.ShadowStrength = std::clamp(config.ShadowStrength, 0.0f, 1.0f);
+        settings.VolumetricSoftness = std::max(0.0f, config.VolumetricSoftness);
+        settings.HeatDistortionEnabled = config.HeatDistortionEnabled;
+        settings.DistortionStrength = std::max(0.0f, config.DistortionStrength);
         settings.Roughness = 0.5f;
         settings.Metallic = 0.0f;
         settings.AO = 1.0f;

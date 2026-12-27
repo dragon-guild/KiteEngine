@@ -71,6 +71,7 @@ add_library(KiteSceneRendering OBJECT
     src/Passes/VFXParticleLightPass.cpp
     src/Passes/VFXViewPreparePass.cpp
     src/Passes/VFXTranslucentPass.cpp
+    src/Passes/VFXTranslucentPass_Pipelines.cpp
     src/Passes/VFXTranslucentPass_Prepare.cpp
     src/Passes/VFXTranslucentPass_PrepareViewAndDraw.cpp
     src/Passes/VFXTranslucentPass_Stages.cpp

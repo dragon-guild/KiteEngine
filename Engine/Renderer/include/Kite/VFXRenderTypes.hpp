@@ -40,7 +40,8 @@ namespace Kite {
     enum class VFXShadingModel : uint8_t {
         Unlit = 0,
         VolumetricWrap = 1,
-        StandardPBR = 2
+        StandardPBR = 2,
+        SixPointLightmap = 3
     };
 
     enum class VFXOrientationMode : uint8_t {
@@ -138,7 +139,7 @@ namespace Kite {
         glm::uvec4 CustomDataInfo{0u, 0u, 0u, 0u};                       // 192..207 (x = BaseCustomDataOffset)
         glm::vec4 AtlasAndRibbonParams{0.0f, 0.0f, 2.0f, 0.0f};          // 208..223 (xy=InvAtlasTexSize, z=MaxMiter, w=RibbonFlags)
         glm::vec4 FlowMapParams{0.0f, 1.0f, 1.0f, 0.0f};                 // 224..239 (x=Strength, y=1/Cols, z=1/Rows, w=0)
-        uint32_t  Padding[4]{};                                          // 240..255
+        glm::vec4 ShadowAndDistortionParams{0.85f, 0.0f, 1.0f, 0.0f};    // 240..255 (x=ShadowStrength, y=DistortionStrength, z=VolSoftness, w=0)
     };
     static_assert(sizeof(VFXDrawConstants) == 256, "VFXDrawConstants must be exactly 256 bytes!");
 
@@ -153,6 +154,10 @@ namespace Kite {
         VFXDrawFlag_SoftDepthAvailable   = 1u << 13,
         VFXDrawFlag_IsBillboard          = 1u << 14,
         VFXDrawFlag_HasFlowMap           = 1u << 15,
+        VFXDrawFlag_ReceiveShadows       = 1u << 16,
+        VFXDrawFlag_HeatDistortion       = 1u << 17,
+        VFXDrawFlag_HasSixPointPos       = 1u << 18,
+        VFXDrawFlag_HasSixPointNeg       = 1u << 19,
     };
 
     inline uint16_t VFXFloatToHalf(float value) {
@@ -241,6 +246,8 @@ namespace Kite {
         std::string NormalMapPath;
         std::string MaterialPath;
         std::string FlowMapPath;
+        std::string SixPointPosMapPath;
+        std::string SixPointNegMapPath;
         VFXBlendMode BlendMode = VFXBlendMode::AlphaBlend;
         VFXShadingModel ShadingModel = VFXShadingModel::VolumetricWrap;
         float AlphaCutoff = 0.5f;
@@ -249,12 +256,18 @@ namespace Kite {
         bool UseNormalMap = false;
         bool UseMaterialGraph = false;
         bool UseFlowMap = false;
+        bool UseSixPointLightmap = false;
         float FlowMapStrength = 0.0f;
 
         bool LightingEnabled = false;
         float WrapLighting = 0.4f;
         float ScatteringFactor = 0.25f;
         float NormalMapStrength = 1.0f;
+        bool ReceiveShadows = true;
+        float ShadowStrength = 0.85f;
+        float VolumetricSoftness = 1.0f;
+        bool HeatDistortionEnabled = false;
+        float DistortionStrength = 0.0f;
         float Roughness = 0.5f;
         float Metallic = 0.0f;
         float AO = 1.0f;
@@ -332,13 +345,21 @@ namespace Kite {
         std::string NormalMapPath;
         std::string MaterialPath;
         std::string FlowMapPath;
+        std::string SixPointPosMapPath;
+        std::string SixPointNegMapPath;
         std::string MeshPath;
         std::shared_ptr<RHI::RHIMesh> MeshAsset;
         std::shared_ptr<const RHI::RHIMeshView> MeshView;
         bool UseTexture = false;
         bool UseNormalMap = false;
         bool UseFlowMap = false;
+        bool UseSixPointLightmap = false;
         float FlowMapStrength = 0.0f;
+        bool ReceiveShadows = true;
+        float ShadowStrength = 0.85f;
+        float VolumetricSoftness = 1.0f;
+        bool HeatDistortionEnabled = false;
+        float DistortionStrength = 0.0f;
 
         VFXMaterialSettings Material;
         bool MaterialResolved = false;
@@ -710,7 +731,15 @@ namespace Kite {
         bool AnySoftParticles() const {
             for (const auto& b : Batches) {
                 if (b.IsOpaqueOrCutoutMesh) continue;
-                if (HasBatchTranslucentGeom(b) && (b.SoftnessDistance > 0.0f || b.Material.UseMaterialGraph)) return true;
+                if (HasBatchTranslucentGeom(b) && (b.SoftnessDistance > 0.0f || b.Material.UseMaterialGraph || (b.HeatDistortionEnabled && b.DistortionStrength > 0.0f))) return true;
+            }
+            return false;
+        }
+
+        bool AnyHeatDistortion() const {
+            for (const auto& b : Batches) {
+                if (b.IsOpaqueOrCutoutMesh) continue;
+                if (HasBatchTranslucentGeom(b) && b.HeatDistortionEnabled && b.DistortionStrength > 0.0f) return true;
             }
             return false;
         }

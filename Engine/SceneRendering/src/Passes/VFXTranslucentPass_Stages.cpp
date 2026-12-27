@@ -35,6 +35,8 @@ namespace Kite::Passes {
             !graph.DeclareRead(passName, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV()) ||
             !graph.DeclareRead(passName, fogCBV) ||
             !graph.DeclareRead(passName, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV()) ||
+            !graph.DeclareRead(passName, ResolveCascadeCBV(fs, m_DisabledCascadeCBV)) ||
+            !graph.DeclareRead(passName, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV)) ||
             !graph.DeclareRead(passName, activeSlot.DrawCBVBuffer.GetCBV()) ||
             !graph.DeclareBuffer(passName, m_QuadIndexBuffer.AcquireLease(), RHIAccess::IndexBuffer) ||
             !graph.DeclareRead(passName, activeSlot.Space2Set) ||
@@ -116,6 +118,8 @@ namespace Kite::Passes {
         commands.SetRootDescriptor(3u, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
         commands.SetRootDescriptor(4u, fogCBV);
         commands.SetRootDescriptor(5u, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV());
+        commands.SetRootDescriptor(6u, ResolveCascadeCBV(fs, m_DisabledCascadeCBV));
+        commands.SetRootDescriptor(7u, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV));
 
         if (!recorder.BindDescriptor(1u, activeSlot.Space2Set, nri::BindPoint::GRAPHICS) ||
             !recorder.BindDescriptor(2u, activeSlot.Space5Set, nri::BindPoint::GRAPHICS) ||
@@ -138,6 +142,8 @@ namespace Kite::Passes {
             commands.SetRootDescriptor(3u, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
             commands.SetRootDescriptor(4u, fogCBV);
             commands.SetRootDescriptor(5u, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_DisabledDDGICBV.GetCBV());
+            commands.SetRootDescriptor(6u, ResolveCascadeCBV(fs, m_DisabledCascadeCBV));
+            commands.SetRootDescriptor(7u, ResolveLocalShadowCBV(fs, m_DisabledLocalShadowCBV));
             activeLayout = &m_PipelineLayout;
             currentSpace7Set = activeSlot.Space7Set;
             return recorder.BindDescriptor(1u, activeSlot.Space2Set, nri::BindPoint::GRAPHICS) &&
@@ -243,6 +249,10 @@ namespace Kite::Passes {
                 if (b.FrameState->UseDDGI) {
                     u.push_back({b.DDGIOutput, Layout::ShaderResource});
                     u.push_back({b.DDGIDistanceOutput, Layout::ShaderResource});
+                }
+                if (b.FrameState->Atmosphere && b.FrameState->Atmosphere->UseCloudShadows &&
+                    b.FrameState->Atmosphere->CloudShadowMapTex && b.FrameState->Atmosphere->CloudShadowMapTex->IsValid()) {
+                    u.push_back({b.FrameState->Atmosphere->CloudShadowMapRes, Layout::ShaderResource});
                 }
             }
         };
@@ -425,6 +435,8 @@ namespace Kite::Passes {
                 commands.SetRootDescriptor(3u, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
                 commands.SetRootDescriptor(4u, fogCBV);
                 commands.SetRootDescriptor(5u, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_Owner->m_DisabledDDGICBV.GetCBV());
+                commands.SetRootDescriptor(6u, ResolveCascadeCBV(fs, m_Owner->m_DisabledCascadeCBV));
+                commands.SetRootDescriptor(7u, ResolveLocalShadowCBV(fs, m_Owner->m_DisabledLocalShadowCBV));
                 if (!m_Recorder.BindDescriptor(1u, activeSlot.Space2Set, nri::BindPoint::GRAPHICS) ||
                     !m_Recorder.BindDescriptor(2u, activeSlot.Space5Set, nri::BindPoint::GRAPHICS) ||
                     !m_Recorder.BindDescriptor(3u, activeSlot.Space7Set, nri::BindPoint::GRAPHICS) ||
@@ -562,6 +574,8 @@ namespace Kite::Passes {
             commands.SetRootDescriptor(3u, fs.EnvCoordinator->GetReflectionProbeBuffer().GetCBV());
             commands.SetRootDescriptor(4u, fogCBV);
             commands.SetRootDescriptor(5u, fs.ActiveForwardDDGICBV ? fs.ActiveForwardDDGICBV : m_Owner->m_DisabledDDGICBV.GetCBV());
+            commands.SetRootDescriptor(6u, ResolveCascadeCBV(fs, m_Owner->m_DisabledCascadeCBV));
+            commands.SetRootDescriptor(7u, ResolveLocalShadowCBV(fs, m_Owner->m_DisabledLocalShadowCBV));
             currentSpace7Set = activeSlot.Space7Set;
             return m_Recorder.BindDescriptor(1u, activeSlot.Space2Set, nri::BindPoint::GRAPHICS) &&
                    m_Recorder.BindDescriptor(2u, activeSlot.Space5Set, nri::BindPoint::GRAPHICS) &&

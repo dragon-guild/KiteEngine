@@ -405,6 +405,8 @@ namespace Kite::Passes {
         RHI::RHIBuffer m_DisabledFogCBV;
         RHI::RHIBuffer m_DisabledDDGICBV;
         RHI::RHIBuffer m_DisabledProbeCBV;
+        RHI::RHIBuffer m_DisabledCascadeCBV;
+        RHI::RHIBuffer m_DisabledLocalShadowCBV;
         RHI::RHITexture m_DummyDecalHashTexture;
         RHI::RHISampler m_GraphDefaultSampler;
         RHI::RHISampler m_GraphShadowSampler;

@@ -70,7 +70,7 @@ cbuffer VFXDrawConstantsBuffer : register(KITE_VFX_DRAW_CONSTANTS_REGISTER, spac
     uint4  u_VFXCustomDataInfo;       // x = BaseCustomDataOffset
     float4 u_VFXAtlasAndRibbonParams; // xy = InvAtlasTexSize, z = MaxMiterRatio, w = RibbonFlags
     float4 u_VFXFlowMapParams;        // x = FlowMapStrength, y = 1/Cols, z = 1/Rows, w = reserved
-    uint4  u_VFXReserved;
+    float4 u_VFXShadowDistortion;     // x = ShadowStrength, y = DistortionStrength, z = VolumetricSoftness, w = reserved
 };
 
 StructuredBuffer<VFXRenderParticle> g_VFXParticles      : register(t0, space7);

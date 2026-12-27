@@ -199,6 +199,11 @@ namespace Kite {
         outConfig.WrapLighting = block.GetFloat("wrapLighting", outConfig.WrapLighting);
         outConfig.ScatteringFactor = block.GetFloat("scatteringFactor", outConfig.ScatteringFactor);
         outConfig.NormalMapStrength = block.GetFloat("normalMapStrength", outConfig.NormalMapStrength);
+        outConfig.ReceiveShadows = block.GetBool("receiveShadows", outConfig.ReceiveShadows);
+        outConfig.ShadowStrength = block.GetFloat("shadowStrength", outConfig.ShadowStrength);
+        outConfig.VolumetricSoftness = block.GetFloat("volumetricSoftness", outConfig.VolumetricSoftness);
+        outConfig.HeatDistortionEnabled = block.GetBool("heatDistortionEnabled", outConfig.HeatDistortionEnabled);
+        outConfig.DistortionStrength = block.GetFloat("distortionStrength", outConfig.DistortionStrength);
 
         outConfig.NearFadeEnabled = block.GetBool("nearFadeEnabled", outConfig.NearFadeEnabled);
         outConfig.NearFadeStart = block.GetFloat("nearFadeStart", outConfig.NearFadeStart);
@@ -533,6 +538,11 @@ namespace Kite {
             ? emitterBlock.GetString("flowMapRef", "")
             : emitterBlock.GetString("flowMap", "");
         outEmitter.Resources.UseFlowMap = emitterBlock.GetBool("useFlowMap", !outEmitter.Resources.FlowMapPath.empty());
+        outEmitter.Resources.SixPointPosMapPath = emitterBlock.GetString("sixPointPosMapRef", "");
+        outEmitter.Resources.SixPointNegMapPath = emitterBlock.GetString("sixPointNegMapRef", "");
+        outEmitter.Resources.UseSixPointLightmap = emitterBlock.GetBool(
+            "useSixPointLightmap",
+            !outEmitter.Resources.SixPointPosMapPath.empty() || !outEmitter.Resources.SixPointNegMapPath.empty());
         outEmitter.Resources.MaterialPath = emitterBlock.HasProperty("materialRef")
             ? emitterBlock.GetString("materialRef", "")
             : emitterBlock.GetString("material", "");

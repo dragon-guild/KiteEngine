@@ -78,6 +78,7 @@ namespace Kite {
         switch (model) {
             case ParticleShadingModel::Unlit: return "Unlit";
             case ParticleShadingModel::StandardPBR: return "StandardPBR";
+            case ParticleShadingModel::SixPointLightmap: return "SixPointLightmap";
             case ParticleShadingModel::VolumetricWrap:
             default: return "VolumetricWrap";
         }
@@ -86,6 +87,7 @@ namespace Kite {
         inline ParticleShadingModel StringToShadingModel(std::string_view str) {
         if (str == "Unlit") return ParticleShadingModel::Unlit;
         if (str == "StandardPBR") return ParticleShadingModel::StandardPBR;
+        if (str == "SixPointLightmap") return ParticleShadingModel::SixPointLightmap;
         return ParticleShadingModel::VolumetricWrap;
     }
 

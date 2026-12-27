@@ -85,22 +85,36 @@ cbuffer MultiLightBuffer : register(b2, space0) {
 // space0 Root Samplers (0 Root Signature DWORDs)
 SamplerState u_LinearClampSampler : register(s0, space0);
 SamplerState u_LinearWrapSampler  : register(s1, space0);
+SamplerComparisonState u_ShadowSampler : register(s2, space0);
+
+// M69: Shadow receiver constant buffers (b4=CSM, b5=LocalShadows)
+cbuffer CascadeReceiver : register(b4, space0) {
+    float4x4 u_CascadeMatrices[4];
+    float4   u_CascadeSplits;
+    float4   u_CascadeAtlas; // count, reciprocal atlas size, tile resolution, near
+    float4   u_CascadeBias;  // base, slope, world normal, PCF spacing
+    float4   u_CascadePadding[13];
+};
 
 // space1 Per-Emitter Material Textures
 Texture2D u_ParticleTexture   : register(t0, space1);
 Texture2D u_ParticleNormalMap : register(t1, space1);
 Texture2D u_ParticleFlowMap   : register(t2, space1);
 
-// space2 Scene Shared Snapshots & IBL
+// space2 Scene Shared Snapshots, IBL & Shadow Atlases
 TextureCube      u_IrradianceMap     : register(t0, space2);
 TextureCube      u_PrefilterMap      : register(t1, space2);
 Texture2D        u_BRDFLUT           : register(t2, space2);
+Texture2D<float> u_CascadeDepth      : register(t3, space2);
+#define KITE_LOCAL_SHADOW_DEPTH_REGISTER t4, space2
+#include "LocalShadows.hlsli"
 Texture2D        u_OpaqueSceneColor  : register(t5, space2);
 Texture2D<float> u_OpaqueSceneDepth  : register(t6, space2);
 
-// space5 Volumetric Froxel Fog
+// space5 Volumetric Froxel Fog & Cloud Shadow Map
 Texture3D<float4> u_FroxelIntegrated : register(t0, space5);
 Texture3D<float4> u_FroxelMedia      : register(t1, space5);
+Texture2D<float>  u_CloudShadowMap   : register(t2, space5);
 
 static const float2 c_QuadCornerPos[4] = {
     float2(-0.5, -0.5),
@@ -488,6 +502,87 @@ void AccumulateVFXVolumetricWrapClusteredLight(
     }
 }
 
+float SampleVFXCascadeShadow(float3 worldPos, float viewDepth, float3 sunDir, float volumetricSoftness) {
+    int count = (int)u_CascadeAtlas.x;
+    if (count <= 0) {
+        return 1.0;
+    }
+    int cascade = count - 1;
+    [unroll]
+    for (int i = 0; i < 4; ++i) {
+        if (i < count && viewDepth <= u_CascadeSplits[i]) {
+            cascade = i;
+            break;
+        }
+    }
+    // Volumetric receiver offset along sun direction reduces harsh billboard self-shadowing
+    float3 biasedPos = worldPos + sunDir * max(0.05, 0.25 * volumetricSoftness + u_CascadeBias.z);
+    float4 clip = mul(u_CascadeMatrices[cascade], float4(biasedPos, 1.0));
+    if (clip.w <= 0.0) {
+        return 1.0;
+    }
+    float3 proj = clip.xyz / clip.w;
+    if (any(abs(proj.xy) > 1.0) || proj.z < 0.0 || proj.z > 1.0) {
+        return 1.0;
+    }
+    float tileUVSize = u_CascadeAtlas.z * u_CascadeAtlas.y;
+    float2 tileOrigin = float2(float(cascade & 1), float(cascade >> 1)) * tileUVSize;
+    float2 uv = tileOrigin + (proj.xy * float2(0.5, -0.5) + 0.5) * tileUVSize;
+    float texel = u_CascadeAtlas.y;
+    float halfTexel = texel * 0.5;
+    float spread = texel * max(1.0, u_CascadeBias.w * (1.0 + volumetricSoftness * 0.5));
+    float biasZ = u_CascadeBias.x + u_CascadeBias.y;
+    float refDepth = saturate(proj.z - biasZ);
+
+    float vis = 0.0;
+    static const float2 kTapOffsets[4] = {
+        float2(-0.5, -0.5), float2( 0.5, -0.5),
+        float2(-0.5,  0.5), float2( 0.5,  0.5)
+    };
+    [unroll]
+    for (int t = 0; t < 4; ++t) {
+        float2 tap = clamp(uv + kTapOffsets[t] * spread, tileOrigin + halfTexel, tileOrigin + tileUVSize - halfTexel);
+        vis += u_CascadeDepth.SampleCmpLevelZero(u_ShadowSampler, tap, refDepth);
+    }
+    return vis * 0.25;
+}
+
+float EvaluateVFXSunShadow(PSInput input, float3 sunDir) {
+    if ((u_VFXRenderFlags & (1u << 16u)) == 0u) {
+        return 1.0;
+    }
+    float strength = saturate(u_VFXShadowDistortion.x);
+    if (strength <= 1e-4) {
+        return 1.0;
+    }
+    float viewDepth = max(0.0, -input.ViewPos.z);
+    float volSoft = max(0.0, u_VFXShadowDistortion.z);
+    float csmVis = SampleVFXCascadeShadow(input.WorldPos, viewDepth, sunDir, volSoft);
+    float cloudVis = KiteSampleCloudShadow(u_CloudShadowMap, u_LinearClampSampler, input.WorldPos, u_FogCloudShadowParams);
+    return lerp(1.0, saturate(csmVis * cloudVis), strength);
+}
+
+float EvaluateSixPointBasisLight(float3 lightDirWS, float3 T, float3 B, float3 N, float3 posRGB, float3 negRGB) {
+    float3 d = float3(dot(lightDirWS, T), dot(lightDirWS, B), dot(lightDirWS, N));
+    float3 wPos = max(d, 0.0);
+    float3 wNeg = max(-d, 0.0);
+    float3 lPos = wPos * wPos;
+    float3 lNeg = wNeg * wNeg;
+    float denom = max(dot(lPos + lNeg, float3(1.0, 1.0, 1.0)), 1e-4);
+    return (dot(lPos, posRGB) + dot(lNeg, negRGB)) / denom;
+}
+
+float3 SampleSixPointAtlas(Texture2D tex, PSInput input) {
+    float2 uv0 = input.TexCoord * u_VFXUVTransform.xy + u_VFXUVTransform.zw;
+    if ((u_VFXRenderFlags & 2u) != 0u && input.SubFrameBlend > 0.0) {
+        float2 uv1 = input.TexCoordNext * u_VFXUVTransform.xy + u_VFXUVTransform.zw;
+        return lerp(tex.Sample(u_LinearClampSampler, uv0).rgb,
+                    tex.Sample(u_LinearClampSampler, uv1).rgb,
+                    input.SubFrameBlend);
+    }
+    return tex.Sample(u_LinearClampSampler, uv0).rgb;
+}
+
 float3 EvaluateParticleLighting(PSInput input, VFXEmitterHeader hdr, float3 baseColor) {
     uint shadingModel = (u_VFXRenderFlags >> 7u) & 3u;
     if ((u_VFXRenderFlags & 8u) == 0u || shadingModel == 0u) {
@@ -495,7 +590,7 @@ float3 EvaluateParticleLighting(PSInput input, VFXEmitterHeader hdr, float3 base
     }
 
     float3 N = ResolveParticleSurfaceNormal(input);
-    if ((u_VFXRenderFlags & 4u) != 0u) {
+    if (shadingModel != 3u && (u_VFXRenderFlags & 4u) != 0u) {
         float str = max(0.0, hdr.LightingAndStretch.z);
         float3 normalTex = DecodeParticleNormal(
             u_ParticleNormalMap.Sample(u_LinearClampSampler, input.TexCoord * u_VFXUVTransform.xy + u_VFXUVTransform.zw).rg,
@@ -509,6 +604,52 @@ float3 EvaluateParticleLighting(PSInput input, VFXEmitterHeader hdr, float3 base
     float3 sunDir = normalize(u_SunLight.DirectionAndIlluminance.xyz);
     float3 sunRadiance = u_SunLight.ColorAndAmbient.rgb * (u_SunLight.DirectionAndIlluminance.w * 0.000035);
     float3 ambientLight = u_SunLight.AmbientColor.rgb * u_SunLight.ColorAndAmbient.w;
+    float sunShadow = EvaluateVFXSunShadow(input, sunDir);
+    sunRadiance *= sunShadow;
+
+    if (shadingModel == 3u) {
+        // M69: Six-Point Directional Lightmap (t1 = +X/+Y/+Z, t2 = -X/-Y/-Z)
+        float3 posMap = ((u_VFXRenderFlags & (1u << 18u)) != 0u)
+            ? SampleSixPointAtlas(u_ParticleNormalMap, input) : float3(0.75, 0.75, 0.75);
+        float3 negMap = ((u_VFXRenderFlags & (1u << 19u)) != 0u)
+            ? SampleSixPointAtlas(u_ParticleFlowMap, input) : float3(0.45, 0.45, 0.45);
+        float3 T = normalize(input.Tangent);
+        float3 B = normalize(input.Bitangent);
+        float3 basisN = normalize(input.Normal);
+
+        float sunWeight = saturate(EvaluateSixPointBasisLight(sunDir, T, B, basisN, posMap, negMap));
+        float3 totalLight = ambientLight * (0.35 + 0.65 * dot(posMap + negMap, float3(0.16667, 0.16667, 0.16667)));
+        totalLight += sunRadiance * sunWeight;
+
+        if (KiteClusteredLightingEnabled()) {
+            uint clusterIdx = KiteComputeClusterIndexFromFragment(input.Position.xy, input.WorldPos);
+            uint4 clCell = g_ClusterGrid[clusterIdx];
+            uint listCount = clCell.y;
+            [loop]
+            for (uint ci = 0u; ci < listCount; ++ci) {
+                uint lightIdx = g_ClusterLightIndices[clCell.x + ci];
+                ClusteredLightRecord rec = g_ClusteredLights[lightIdx];
+                uint lType = rec.Meta.x;
+                if (lType == KITE_CLUSTER_LIGHT_TYPE_POINT || lType == KITE_CLUSTER_LIGHT_TYPE_SPOT) {
+                    float3 lv = rec.PositionAndRange.xyz - input.WorldPos;
+                    float dist = length(lv);
+                    float range = rec.PositionAndRange.w;
+                    if (dist < range && dist > 1e-4) {
+                        float3 L = lv / dist;
+                        float atten = saturate(1.0 - dist / range);
+                        atten *= atten;
+                        if (lType == KITE_CLUSTER_LIGHT_TYPE_SPOT) {
+                            float spotCos = dot(-L, normalize(rec.DirectionAndIntensity.xyz));
+                            atten *= smoothstep(rec.AuxAndParam1.w, rec.ColorAndParam0.w, spotCos);
+                        }
+                        float w = saturate(EvaluateSixPointBasisLight(L, T, B, basisN, posMap, negMap));
+                        totalLight += rec.ColorAndParam0.rgb * (w * atten * rec.DirectionAndIntensity.w);
+                    }
+                }
+            }
+        }
+        return baseColor * totalLight;
+    }
 
     if (shadingModel == 2u) {
         // StandardPBR approximation using MultiLightBuffer

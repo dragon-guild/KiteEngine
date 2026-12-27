@@ -924,8 +924,16 @@ namespace Kite {
         batch.NormalMapStrength = batch.Material.NormalMapStrength;
         batch.TexturePath = batch.Material.TexturePath;
         batch.NormalMapPath = batch.Material.NormalMapPath;
+        batch.SixPointPosMapPath = batch.Material.SixPointPosMapPath;
+        batch.SixPointNegMapPath = batch.Material.SixPointNegMapPath;
         batch.UseTexture = batch.Material.UseTexture;
         batch.UseNormalMap = batch.Material.UseNormalMap;
+        batch.UseSixPointLightmap = batch.Material.UseSixPointLightmap;
+        batch.ReceiveShadows = batch.Material.ReceiveShadows;
+        batch.ShadowStrength = batch.Material.ShadowStrength;
+        batch.VolumetricSoftness = batch.Material.VolumetricSoftness;
+        batch.HeatDistortionEnabled = batch.Material.HeatDistortionEnabled;
+        batch.DistortionStrength = batch.Material.DistortionStrength;
         batch.MaterialResolved = true;
         header = VFXRenderPlanner::BuildEmitterHeader(config, batch.Material, batch.Position, batch.Rotation, batch.Scale);
     }

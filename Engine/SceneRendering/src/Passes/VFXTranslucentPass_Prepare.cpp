@@ -316,13 +316,20 @@ namespace Kite::Passes {
 
                     auto texPtr = (batch.Material.UseTexture && fs.MaterialTextures && !batch.Material.TexturePath.empty())
                         ? fs.MaterialTextures->Get(batch.Material.TexturePath, true) : nullptr;
-                    auto normPtr = (batch.Material.UseNormalMap && fs.MaterialTextures && !batch.Material.NormalMapPath.empty())
-                        ? fs.MaterialTextures->Get(batch.Material.NormalMapPath, false) : nullptr;
-                    auto flowPtr = (batch.Material.UseFlowMap && fs.MaterialTextures && !batch.Material.FlowMapPath.empty())
-                        ? fs.MaterialTextures->Get(batch.Material.FlowMapPath, false) : nullptr;
+                    const bool isSixPoint = (batch.ShadingModel == VFXShadingModel::SixPointLightmap);
+                    auto slot1Ptr = (isSixPoint && fs.MaterialTextures && !batch.Material.SixPointPosMapPath.empty())
+                        ? fs.MaterialTextures->Get(batch.Material.SixPointPosMapPath, false)
+                        : ((batch.Material.UseNormalMap && fs.MaterialTextures && !batch.Material.NormalMapPath.empty())
+                            ? fs.MaterialTextures->Get(batch.Material.NormalMapPath, false) : nullptr);
+                    auto slot2Ptr = (isSixPoint && fs.MaterialTextures && !batch.Material.SixPointNegMapPath.empty())
+                        ? fs.MaterialTextures->Get(batch.Material.SixPointNegMapPath, false)
+                        : ((batch.Material.UseFlowMap && fs.MaterialTextures && !batch.Material.FlowMapPath.empty())
+                            ? fs.MaterialTextures->Get(batch.Material.FlowMapPath, false) : nullptr);
                     nri::Descriptor* texSRV = (texPtr && texPtr->IsValid()) ? texPtr->GetSRV() : nullptr;
-                    nri::Descriptor* normSRV = (normPtr && normPtr->IsValid()) ? normPtr->GetSRV() : nullptr;
-                    nri::Descriptor* flowSRV = (flowPtr && flowPtr->IsValid()) ? flowPtr->GetSRV() : nullptr;
+                    nri::Descriptor* normSRV = (!isSixPoint && slot1Ptr && slot1Ptr->IsValid()) ? slot1Ptr->GetSRV() : nullptr;
+                    nri::Descriptor* flowSRV = (!isSixPoint && slot2Ptr && slot2Ptr->IsValid()) ? slot2Ptr->GetSRV() : nullptr;
+                    nri::Descriptor* sixPosSRV = (isSixPoint && slot1Ptr && slot1Ptr->IsValid()) ? slot1Ptr->GetSRV() : nullptr;
+                    nri::Descriptor* sixNegSRV = (isSixPoint && slot2Ptr && slot2Ptr->IsValid()) ? slot2Ptr->GetSRV() : nullptr;
 
                     while (activeSlot.Space1Sets.size() <= drawCursor) {
                         nri::DescriptorSet* newSet = activeSlot.DescriptorPool.AllocateDescriptorSet(m_PipelineLayout, 0u);
@@ -335,8 +342,8 @@ namespace Kite::Passes {
                     nri::DescriptorSet* matSet = activeSlot.Space1Sets[drawCursor];
                     if (!activeSlot.DescriptorPool.UpdateTextureRange(matSet, 0u, 0u, {
                             texSRV ? texSRV : whiteTex->GetSRV(),
-                            normSRV ? normSRV : flatNormal->GetSRV(),
-                            flowSRV ? flowSRV : flatNormal->GetSRV()})) {
+                            (slot1Ptr && slot1Ptr->IsValid()) ? slot1Ptr->GetSRV() : (isSixPoint ? whiteTex->GetSRV() : flatNormal->GetSRV()),
+                            (slot2Ptr && slot2Ptr->IsValid()) ? slot2Ptr->GetSRV() : (isSixPoint ? whiteTex->GetSRV() : flatNormal->GetSRV())})) {
                         outError = "VFXTranslucentPass: failed to update space1 descriptor set";
                         return false;
                     }
@@ -350,7 +357,7 @@ namespace Kite::Passes {
                     cb.EmitterHeaderIdx = headerCursor;
                     cb.BaseParticleOffset = batchBaseOffset;
                     cb.BaseIndexOffset = batchBaseIndexOffset;
-                    cb.RenderFlags = PackRenderFlags(batch, texSRV, normSRV, flowSRV, useSoftDepth, softDepthAvailable);
+                    cb.RenderFlags = PackRenderFlags(batch, texSRV, normSRV, flowSRV, useSoftDepth, softDepthAvailable, sixPosSRV, sixNegSRV);
                     cb.FrameDeltaSeconds = frameDt;
                     cb.CustomDataStride = batchCustomStride;
                     cb.MaterialTint = batch.Material.BaseColor;
@@ -385,6 +392,11 @@ namespace Kite::Passes {
                         std::max(0.0f, batch.Material.FlowMapStrength),
                         1.0f / std::max(1.0f, static_cast<float>(batch.TextureCols)),
                         1.0f / std::max(1.0f, static_cast<float>(batch.TextureRows)),
+                        0.0f);
+                    cb.ShadowAndDistortionParams = glm::vec4(
+                        std::clamp(batch.ShadowStrength, 0.0f, 1.0f),
+                        batch.HeatDistortionEnabled ? std::max(0.0f, batch.DistortionStrength) : 0.0f,
+                        std::max(0.0f, batch.VolumetricSoftness),
                         0.0f);
 
                     const uint32_t cbOffset = drawCursor * static_cast<uint32_t>(sizeof(VFXDrawConstants));
@@ -917,12 +929,16 @@ namespace Kite::Passes {
                 }
 
                 // Update space2, space3, and space5 sets for active slot
+                nri::Descriptor* cascSRV = ResolveCascadeSRV(fs, *whiteTex);
+                nri::Descriptor* localSRV = ResolveLocalShadowSRV(fs, *whiteTex);
+                nri::Descriptor* cloudSRV = ResolveCloudShadowSRV(fs, *whiteTex);
+                nri::Descriptor* liveOpaqueSRV = (fs.CopyRefraction && fs.OpaqueSceneColor && fs.OpaqueSceneColor->IsValid() && fs.OpaqueSceneColor->GetSRV())
+                    ? fs.OpaqueSceneColor->GetSRV() : opaqueColorSRV;
                 if (!activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.Space2Set, 0u, 0u, {
-                        defaultIrr->GetSRV(), defaultPref->GetSRV(), defaultBRDF->GetSRV()}) ||
-                    !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.Space2Set, 1u, 0u, {
-                        opaqueColorSRV, softDepthSRV}) ||
+                        defaultIrr->GetSRV(), defaultPref->GetSRV(), defaultBRDF->GetSRV(),
+                        cascSRV, localSRV, liveOpaqueSRV, softDepthSRV}) ||
                     !activeSlot.DescriptorPool.UpdateTextureRange(activeSlot.Space5Set, 0u, 0u, {
-                        fogIntSRV, fogMediaSRV, RHI::RHIMaterial::GetDefaultWhiteTexture()->GetSRV()}) ||
+                        fogIntSRV, fogMediaSRV, cloudSRV}) ||
                     !UpdateSpace3Set(activeSlot, fs)) {
                     outError = "VFXTranslucentPass: failed to update scene/fog/cluster descriptor sets";
                     return false;

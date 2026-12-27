@@ -48,18 +48,24 @@ namespace Kite {
         std::string NormalMapPath;
         std::string MaterialPath;
         std::string FlowMapPath;
+        std::string SixPointPosMapPath;
+        std::string SixPointNegMapPath;
         bool UseTexture = false;
         bool UseNormalMap = false;
         bool UseFlowMap = false;
+        bool UseSixPointLightmap = false;
 
         bool operator==(const EmitterResources& other) const {
             return TexturePath == other.TexturePath &&
                    NormalMapPath == other.NormalMapPath &&
                    MaterialPath == other.MaterialPath &&
                    FlowMapPath == other.FlowMapPath &&
+                   SixPointPosMapPath == other.SixPointPosMapPath &&
+                   SixPointNegMapPath == other.SixPointNegMapPath &&
                    UseTexture == other.UseTexture &&
                    UseNormalMap == other.UseNormalMap &&
-                   UseFlowMap == other.UseFlowMap;
+                   UseFlowMap == other.UseFlowMap &&
+                   UseSixPointLightmap == other.UseSixPointLightmap;
         }
         bool operator!=(const EmitterResources& other) const {
             return !(*this == other);

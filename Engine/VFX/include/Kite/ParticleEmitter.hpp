@@ -176,6 +176,11 @@ namespace Kite {
         float WrapLighting = 0.4f;
         float ScatteringFactor = 0.25f;
         float NormalMapStrength = 1.0f;
+        bool ReceiveShadows = true;
+        float ShadowStrength = 0.85f;
+        float VolumetricSoftness = 1.0f;
+        bool HeatDistortionEnabled = false;
+        float DistortionStrength = 0.0f;
         VFXParticleLightConfig ParticleLight;
 
         // Camera Near-Plane & Distance Fading

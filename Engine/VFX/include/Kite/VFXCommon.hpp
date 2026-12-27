@@ -36,7 +36,8 @@ namespace Kite {
     enum class ParticleShadingModel : uint8_t {
         Unlit = 0,
         VolumetricWrap = 1,
-        StandardPBR = 2
+        StandardPBR = 2,
+        SixPointLightmap = 3
     };
 
     enum class ParticleSimulationSpace : uint8_t {

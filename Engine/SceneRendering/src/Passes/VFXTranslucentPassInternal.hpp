@@ -32,6 +32,7 @@
 #include <Kite/MaterialTextureCache.hpp>
 #include <Kite/MemoryTelemetry.hpp>
 #include <Kite/RenderContracts.hpp>
+#include <Kite/RenderFrameBlackboard.hpp>
 #include <Kite/VFXRenderPlanner.hpp>
 #include <Kite/ViewContext.hpp>
 #include <Kite/ViewRequest.hpp>
@@ -58,7 +59,9 @@ namespace Kite::Passes::Detail {
                                  nri::Descriptor* normSRV,
                                  nri::Descriptor* flowSRV,
                                  bool softEnabled,
-                                 bool softDepthAvailable) {
+                                 bool softDepthAvailable,
+                                 nri::Descriptor* sixPosSRV = nullptr,
+                                 nri::Descriptor* sixNegSRV = nullptr) {
             uint32_t flags = 0u;
             if (texSRV && batch.UseTexture) flags |= VFXDrawFlag_HasTexture;
             if (batch.SubFrameBlending) flags |= VFXDrawFlag_SubFrameBlending;
@@ -70,9 +73,49 @@ namespace Kite::Passes::Detail {
             if (softDepthAvailable) flags |= VFXDrawFlag_SoftDepthAvailable;
             if (batch.GeometryMode == VFXGeometryMode::Billboard) flags |= VFXDrawFlag_IsBillboard;
             if (flowSRV && batch.Material.UseFlowMap && batch.Material.FlowMapStrength > 0.0f) flags |= VFXDrawFlag_HasFlowMap;
+            if (batch.ReceiveShadows && batch.ShadowStrength > 0.0f) flags |= VFXDrawFlag_ReceiveShadows;
+            if (batch.HeatDistortionEnabled && batch.DistortionStrength > 0.0f) flags |= VFXDrawFlag_HeatDistortion;
+            if (sixPosSRV) flags |= VFXDrawFlag_HasSixPointPos;
+            if (sixNegSRV) flags |= VFXDrawFlag_HasSixPointNeg;
             flags |= (static_cast<uint32_t>(batch.ShadingModel) & 3u) << 7u;
             flags |= (static_cast<uint32_t>(batch.BlendMode) & 7u) << 9u;
             return flags;
+        }
+
+        inline nri::Descriptor* ResolveCascadeCBV(const SceneFrameState& fs, const RHIBuffer& fallback) {
+            if (fs.ShadowsPass && fs.ShadowsPass->GetCascadedShadows().IsActive()) {
+                if (auto* cbv = fs.ShadowsPass->GetCascadedShadows().GetConstantsCBV()) return cbv;
+            }
+            return fallback.GetCBV();
+        }
+
+        inline nri::Descriptor* ResolveLocalShadowCBV(const SceneFrameState& fs, const RHIBuffer& fallback) {
+            if (fs.ShadowsPass && fs.ShadowsPass->GetLocalShadows().IsActive()) {
+                if (auto* cbv = fs.ShadowsPass->GetLocalShadows().GetConstantsCBV()) return cbv;
+            }
+            return fallback.GetCBV();
+        }
+
+        inline nri::Descriptor* ResolveCascadeSRV(const SceneFrameState& fs, const RHITexture& fallbackWhite) {
+            if (fs.ShadowsPass && fs.ShadowsPass->GetCascadedShadows().IsActive() && fs.Shadows.SampledCascadeAtlas) {
+                if (auto* srv = fs.ShadowsPass->GetCascadedShadows().GetSRV()) return srv;
+            }
+            return fallbackWhite.GetSRV();
+        }
+
+        inline nri::Descriptor* ResolveLocalShadowSRV(const SceneFrameState& fs, const RHITexture& fallbackWhite) {
+            if (fs.ShadowsPass && fs.ShadowsPass->GetLocalShadows().IsActive() && fs.Shadows.SampledLocalAtlas) {
+                if (auto* srv = fs.ShadowsPass->GetLocalShadows().GetSRV()) return srv;
+            }
+            return fallbackWhite.GetSRV();
+        }
+
+        inline nri::Descriptor* ResolveCloudShadowSRV(const SceneFrameState& fs, const RHITexture& fallbackWhite) {
+            if (fs.Atmosphere && fs.Atmosphere->UseCloudShadows &&
+                fs.Atmosphere->CloudShadowMapTex && fs.Atmosphere->CloudShadowMapTex->IsValid()) {
+                if (auto* srv = fs.Atmosphere->CloudShadowMapTex->GetSRV()) return srv;
+            }
+            return fallbackWhite.GetSRV();
         }
 
         inline CullMode ParseGraphCull(std::string_view mode) {

@@ -759,10 +759,18 @@ namespace Kite::Detail::SceneExtract {
             batch.TexturePath = resources.TexturePath;
             batch.NormalMapPath = resources.NormalMapPath;
             batch.FlowMapPath = resources.FlowMapPath;
+            batch.SixPointPosMapPath = resources.SixPointPosMapPath;
+            batch.SixPointNegMapPath = resources.SixPointNegMapPath;
             batch.UseTexture = resources.UseTexture;
             batch.UseNormalMap = resources.UseNormalMap;
             batch.UseFlowMap = resources.UseFlowMap;
+            batch.UseSixPointLightmap = resources.UseSixPointLightmap;
             batch.FlowMapStrength = stack.Config.FlowMapStrength;
+            batch.ReceiveShadows = stack.Config.ReceiveShadows;
+            batch.ShadowStrength = stack.Config.ShadowStrength;
+            batch.VolumetricSoftness = stack.Config.VolumetricSoftness;
+            batch.HeatDistortionEnabled = stack.Config.HeatDistortionEnabled;
+            batch.DistortionStrength = stack.Config.DistortionStrength;
 
             batch.Position = transform.Translation;
             batch.Rotation = transform.Rotation;
@@ -1369,6 +1377,11 @@ namespace Kite::Detail::SceneExtract {
             EmitterResources res;
             res.MaterialPath = cfg.MaterialPath;
             batch.FlowMapStrength = cfg.FlowMapStrength;
+            batch.ReceiveShadows = cfg.ReceiveShadows;
+            batch.ShadowStrength = cfg.ShadowStrength;
+            batch.VolumetricSoftness = cfg.VolumetricSoftness;
+            batch.HeatDistortionEnabled = cfg.HeatDistortionEnabled;
+            batch.DistortionStrength = cfg.DistortionStrength;
             VFXEmitterHeader header{};
             ResolveBatchMaterialAndHeader(batch, header, cfg, res);
             world.VFX.EmitterHeaders.push_back(header);
