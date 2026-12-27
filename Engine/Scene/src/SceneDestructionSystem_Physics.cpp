@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/SceneDestructionSystem.hpp>
+#include <Kite/DecalComponents.hpp>
 #include <Kite/DestructibleComponent.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
@@ -186,21 +187,48 @@ void SceneDestructionSystem::SpawnClusterBody(PhysicsScene* physicsScene,
 void SceneDestructionSystem::Step(Scene& scene, PhysicsScene* physicsScene, float dt) {
     m_ClockSec += std::max(0.0f, dt);
     m_AudioBurstsThisFrame = 0u;
+    auto& reg = scene.GetRegistry();
+
+    // Cool down molten laser-cut scorch decals toward charred soot over 2.5s
+    for (auto& se : m_ScorchDecals) {
+        if (!se.IsMolten || !reg.valid(se.Entity) || !reg.all_of<DecalVolumeComponent>(se.Entity)) continue;
+        se.HeatAgeSec += dt;
+        const float coolT = std::clamp(se.HeatAgeSec / 2.5f, 0.0f, 1.0f);
+        auto& dv = reg.get<DecalVolumeComponent>(se.Entity);
+        dv.TintColor = glm::mix(glm::vec4(2.4f, 0.55f, 0.08f, 0.92f),
+                                glm::vec4(0.08f, 0.07f, 0.07f, 0.85f),
+                                coolT);
+        if (coolT >= 1.0f) se.IsMolten = false;
+    }
+
     if (m_DynamicBodies.empty()) return;
 
     m_SubFractureScratch.clear();
-    auto& reg = scene.GetRegistry();
+    uint32_t trailingCount = 0u;
 
     for (size_t i = m_DynamicBodies.size(); i > 0u; --i) {
         const size_t idx = i - 1u;
         auto& db = m_DynamicBodies[idx];
         db.AgeSec += dt;
 
-        // Monitor secondary high-impulse contact delta for macro clusters (L1 -> L2 sub-fracture)
+        // Monitor secondary high-impulse contact delta (L1 -> L2) and emit trailing dust on fast debris
         if (physicsScene && db.Body.IsValid() && physicsScene->IsBodyAlive(db.Body)) {
             const glm::vec3 curVel = physicsScene->GetLinearVelocity(db.Body);
+            const float speed = glm::length(curVel);
             const float deltaV = glm::length(curVel - db.LastVelocity);
             db.LastVelocity = curVel;
+
+            if (trailingCount < m_PoolConfig.MaxTrailingDebrisBodies &&
+                db.AgeSec < 3.5f && speed >= m_PoolConfig.TrailDustMinSpeed) {
+                ++trailingCount;
+                db.TrailDustAccumSec += dt;
+                if (db.TrailDustAccumSec >= 0.065f) {
+                    db.TrailDustAccumSec = 0.0f;
+                    const glm::vec3 bPos = physicsScene->GetBodyPosition(db.Body);
+                    scene.GetVFXSystem().TriggerDestructionTrailDust(bPos, curVel / speed, physicsScene);
+                    ++m_TotalTrailDustBursts;
+                }
+            }
 
             if (db.IsMacroCluster && db.ChunkIndices.size() > 1u &&
                 reg.valid(db.Owner) && reg.all_of<DestructibleComponent>(db.Owner)) {

@@ -941,6 +941,121 @@ namespace Kite {
         return clampedChips;
     }
 
+    uint32_t SceneVFXSystem::TriggerDestructionTrailDust(
+        const glm::vec3& worldPos,
+        const glm::vec3& velDir,
+        PhysicsScene* physicsScene) {
+        auto* inst = GetInstance(m_DestructionTrailDustHandle);
+        if (!inst || inst->Emitters.empty()) {
+            ParticleEffectDefinition def;
+            def.Name = "M70_DestructionTrailDustPool";
+            def.SchemaVersion = 3u;
+            def.Looping = true;
+            def.Duration = 60.0f;
+            def.SignificancePolicy = VFXSignificancePolicy::Cosmetic;
+            def.OffscreenPolicy = VFXOffscreenPolicy::SleepAfterDrain;
+
+            EmitterDefinition em;
+            em.Id = GenerateUniqueEmitterId("debris_trail_dust");
+            em.Name = "DebrisTrailDust";
+            em.Enabled = true;
+            em.RequestedRoute = VFXExecutionRoute::CPU;
+            em.OutputKind = VFXOutputKind::Billboard;
+            em.Config = ParticleEmitterConfig::CreateDustTrail();
+            em.Config.EmissionRate = 0.0f;
+            em.Config.BurstCount = 0u;
+            em.Config.BurstInterval = 0.0f;
+            em.Config.MaxParticles = 256u;
+            em.Config.Looping = true;
+            em.Config.PlayOnAwake = true;
+            em.Config.Lifetime = { 0.45f, 0.95f };
+            em.Config.InitialSpeed = { 0.25f, 1.1f };
+            em.Config.GravityModifier = -0.08f;
+            em.Config.Drag = 1.6f;
+            em.Config.StartSize = { 0.22f, 0.42f };
+            em.Config.EndSize = { 0.95f, 1.65f };
+            em.Config.StartColor = glm::vec4(0.72f, 0.69f, 0.64f, 0.45f);
+            em.Config.ColorOverLifetime = { glm::vec4(0.72f, 0.69f, 0.64f, 0.45f), glm::vec4(0.72f, 0.69f, 0.64f, 0.0f) };
+            em.Config.SimulationSpace = ParticleSimulationSpace::World;
+            em.Config.Shape.Type = ParticleEmitterShapeType::Sphere;
+            em.Config.Shape.Radius = 0.18f;
+            def.Emitters.push_back(std::move(em));
+
+            m_DestructionTrailDustHandle = SpawnTransientEffect(
+                def, nullptr, worldPos, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f),
+                9, 2027u, physicsScene, 0ull);
+            inst = GetInstance(m_DestructionTrailDustHandle);
+            if (!inst || inst->Emitters.empty()) return 0u;
+        }
+        (void)velDir;
+        inst->LastWorldPosition = worldPos;
+        EmitBurst(m_DestructionTrailDustHandle, 2u, worldPos, glm::quat(1.0f, 0.0f, 0.0f, 0.0f));
+        UpdateInstanceWorldBounds(*inst);
+        return 2u;
+    }
+
+    uint32_t SceneVFXSystem::TriggerLaserCutSparks(
+        const glm::vec3& worldPos,
+        const glm::vec3& surfaceNormal,
+        PhysicsScene* physicsScene) {
+        auto* inst = GetInstance(m_LaserCutSparkHandle);
+        if (!inst || inst->Emitters.empty()) {
+            ParticleEffectDefinition def;
+            def.Name = "M70_LaserCutSparksPool";
+            def.SchemaVersion = 3u;
+            def.Looping = true;
+            def.Duration = 60.0f;
+            def.SignificancePolicy = VFXSignificancePolicy::Cosmetic;
+            def.OffscreenPolicy = VFXOffscreenPolicy::SleepAfterDrain;
+
+            EmitterDefinition em;
+            em.Id = GenerateUniqueEmitterId("laser_cut_sparks");
+            em.Name = "LaserCutSparks";
+            em.Enabled = true;
+            em.RequestedRoute = VFXExecutionRoute::CPU;
+            em.OutputKind = VFXOutputKind::Billboard;
+            em.Config = ParticleEmitterConfig::CreateNeutral();
+            em.Config.EmissionRate = 0.0f;
+            em.Config.BurstCount = 0u;
+            em.Config.BurstInterval = 0.0f;
+            em.Config.MaxParticles = 256u;
+            em.Config.Looping = true;
+            em.Config.PlayOnAwake = true;
+            em.Config.Lifetime = { 0.22f, 0.55f };
+            em.Config.InitialSpeed = { 4.5f, 14.0f };
+            em.Config.GravityModifier = 1.6f;
+            em.Config.Drag = 0.5f;
+            em.Config.StartSize = { 0.06f, 0.11f };
+            em.Config.EndSize = { 0.015f, 0.03f };
+            em.Config.StartColor = glm::vec4(2.8f, 1.35f, 0.28f, 1.0f);
+            em.Config.ColorOverLifetime = { glm::vec4(2.8f, 1.35f, 0.28f, 1.0f), glm::vec4(1.2f, 0.25f, 0.02f, 0.0f) };
+            em.Config.BlendMode = ParticleBlendMode::Additive;
+            em.Config.Orientation = ParticleOrientation::VelocityAligned;
+            em.Config.VelocityStretch = 0.65f;
+            em.Config.SimulationSpace = ParticleSimulationSpace::World;
+            em.Config.Shape.Type = ParticleEmitterShapeType::Hemisphere;
+            em.Config.Shape.Radius = 0.15f;
+            def.Emitters.push_back(std::move(em));
+
+            m_LaserCutSparkHandle = SpawnTransientEffect(
+                def, nullptr, worldPos, glm::quat(1.0f, 0.0f, 0.0f, 0.0f), glm::vec3(1.0f),
+                11, 2028u, physicsScene, 0ull);
+            inst = GetInstance(m_LaserCutSparkHandle);
+            if (!inst || inst->Emitters.empty()) return 0u;
+        }
+        glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+        const float nLen = glm::length(surfaceNormal);
+        if (std::isfinite(nLen) && nLen > 1e-4f) {
+            const glm::vec3 fwd = glm::normalize(surfaceNormal);
+            const glm::vec3 up = (std::abs(fwd.y) < 0.99f) ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+            rot = glm::quatLookAt(fwd, up);
+        }
+        inst->LastWorldPosition = worldPos;
+        EmitBurst(m_LaserCutSparkHandle, 12u, worldPos, rot);
+        UpdateInstanceWorldBounds(*inst);
+        return 12u;
+    }
+
     uint32_t SceneVFXSystem::ApplyFieldImpulse(
         const glm::vec3& origin,
         const glm::vec3& dirOrTarget,

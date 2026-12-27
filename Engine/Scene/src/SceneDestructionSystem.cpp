@@ -689,6 +689,8 @@ DestructionFieldResult SceneDestructionSystem::ApplyField(Scene& scene,
                         : glm::vec3(0.0f, 0.0f, 1.0f));
                     RunConnectivityBFSAndDetach(scene, physicsScene, e, state, hitCenterWorld, beamDir, field.ForceMagnitude);
                     res.DetachedChunks += m_LastImpactDetachedCount;
+                    SpawnMeltScorchDecal(scene, hitCenterWorld, -beamDir);
+                    scene.GetVFXSystem().TriggerLaserCutSparks(hitCenterWorld, -beamDir, physicsScene);
                 }
             }
         }
@@ -806,7 +808,7 @@ void SceneDestructionSystem::SpawnOrRecycleScorchDecal(Scene& scene,
 
     entt::entity decalEnt = entt::null;
     if (m_ScorchDecals.size() >= kMaxScorchDecals) {
-        decalEnt = m_ScorchDecals.front();
+        decalEnt = m_ScorchDecals.front().Entity;
         m_ScorchDecals.pop_front();
         if (!reg.valid(decalEnt)) {
             decalEnt = reg.create();
@@ -836,7 +838,51 @@ void SceneDestructionSystem::SpawnOrRecycleScorchDecal(Scene& scene,
     dv.Opacity = 0.72f;
     dv.OverrideRoughness = true;
     dv.RoughnessOverride = 0.95f;
-    m_ScorchDecals.push_back(decalEnt);
+    m_ScorchDecals.push_back(ScorchDecalEntry{ decalEnt, 0.0f, false, worldPoint });
+}
+
+void SceneDestructionSystem::SpawnMeltScorchDecal(Scene& scene,
+                                                  const glm::vec3& worldPoint,
+                                                  const glm::vec3& worldNormal) {
+    constexpr size_t kMaxScorchDecals = 16u;
+    if (!m_ScorchDecals.empty() && m_ScorchDecals.back().IsMolten &&
+        glm::length(m_ScorchDecals.back().WorldPos - worldPoint) < 0.28f) {
+        return; // Space out laser cut marks cleanly along the beam seam
+    }
+    m_BoundScene = &scene;
+    auto& reg = scene.GetRegistry();
+
+    entt::entity decalEnt = entt::null;
+    if (m_ScorchDecals.size() >= kMaxScorchDecals) {
+        decalEnt = m_ScorchDecals.front().Entity;
+        m_ScorchDecals.pop_front();
+        if (!reg.valid(decalEnt)) decalEnt = reg.create();
+    } else {
+        decalEnt = reg.create();
+    }
+
+    glm::quat rot(1.0f, 0.0f, 0.0f, 0.0f);
+    const float nLen = glm::length(worldNormal);
+    if (std::isfinite(nLen) && nLen > 1e-4f) {
+        const glm::vec3 fwd = glm::normalize(worldNormal);
+        const glm::vec3 up = (std::abs(fwd.y) < 0.99f) ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
+        rot = glm::quatLookAt(fwd, up);
+    }
+
+    auto& tc = reg.get_or_emplace<TransformComponent>(decalEnt);
+    tc.Translation = worldPoint;
+    tc.Rotation = rot;
+    tc.Scale = glm::vec3(1.0f);
+    tc.WorldMatrix = glm::translate(glm::mat4(1.0f), tc.Translation) * glm::mat4_cast(tc.Rotation);
+
+    auto& dv = reg.get_or_emplace<DecalVolumeComponent>(decalEnt);
+    dv.Enabled = true;
+    dv.BoxExtents = glm::vec3(0.45f, 0.45f, 0.45f);
+    dv.TintColor = glm::vec4(2.4f, 0.55f, 0.08f, 0.92f);
+    dv.Opacity = 0.92f;
+    dv.OverrideRoughness = true;
+    dv.RoughnessOverride = 0.92f;
+    m_ScorchDecals.push_back(ScorchDecalEntry{ decalEnt, 0.0f, true, worldPoint });
 }
 
 void SceneDestructionSystem::SetPreviewExplodedFactor(Scene& scene, entt::entity entity, float factor) {
@@ -892,8 +938,8 @@ void SceneDestructionSystem::Clear(PhysicsScene* physicsScene) {
     }
     if (m_BoundScene) {
         auto& reg = m_BoundScene->GetRegistry();
-        for (entt::entity de : m_ScorchDecals) {
-            if (reg.valid(de)) reg.destroy(de);
+        for (const auto& de : m_ScorchDecals) {
+            if (reg.valid(de.Entity)) reg.destroy(de.Entity);
         }
     }
     m_ScorchDecals.clear();

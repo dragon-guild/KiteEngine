@@ -59,6 +59,8 @@ namespace Kite {
     public:
         struct DebrisPoolConfig {
             uint32_t MaxActiveDebrisBodies = 128u;
+            uint32_t MaxTrailingDebrisBodies = 8u;
+            float TrailDustMinSpeed = 2.2f;
             float MaxDebrisLifetimeSec = 12.0f;
             float DebrisFadeOutSec = 2.0f;
             float MinAudioCooldownSec = 0.08f;
@@ -72,6 +74,7 @@ namespace Kite {
             bool IsMacroCluster = false;
             float L1Strain = 0.0f;
             float AgeSec = 0.0f;
+            float TrailDustAccumSec = 0.0f;
             float LifetimeSec = 12.0f;
             float FadeOutSec = 2.0f;
             glm::vec3 LastVelocity{0.0f};
@@ -154,6 +157,7 @@ namespace Kite {
         uint32_t GetTotalSubFractures() const { return m_TotalSubFractures; }
         uint32_t GetTotalRecycledBodies() const { return m_TotalRecycledBodies; }
         uint64_t GetTotalVfxChipsSpawned() const { return m_TotalVfxChipsSpawned; }
+        uint64_t GetTotalTrailDustBursts() const { return m_TotalTrailDustBursts; }
         const ActiveEntityState* FindActiveState(entt::entity entity) const;
 
         // Editor Fracture Tool live preview (Exploded View & Anchor Support box)
@@ -178,12 +182,20 @@ namespace Kite {
             glm::vec3 AnchorBoxMax{0.0f};
         };
 
+        struct ScorchDecalEntry {
+            entt::entity Entity = entt::null;
+            float HeatAgeSec = 0.0f;
+            bool IsMolten = false;
+            glm::vec3 WorldPos{0.0f};
+        };
+
         KITE_API static glm::mat4 ComputeAssetBaseTransform(const entt::registry& reg,
                                                             entt::entity entity,
                                                             const glm::mat4& entityWorldMatrix,
                                                             const DestructibleMeshData& asset);
         bool EnsureFractured(Scene& scene, PhysicsScene* physicsScene, entt::entity entity, bool clearDestroyedBits = true);
         void SpawnOrRecycleScorchDecal(Scene& scene, const glm::vec3& worldPoint, const glm::vec3& worldDir);
+        void SpawnMeltScorchDecal(Scene& scene, const glm::vec3& worldPoint, const glm::vec3& worldNormal);
         void RunConnectivityBFSAndDetach(Scene& scene,
                                          PhysicsScene* physicsScene,
                                          entt::entity entity,
@@ -211,7 +223,7 @@ namespace Kite {
         std::unordered_map<entt::entity, ActiveEntityState> m_ActiveEntities;
         std::unordered_map<entt::entity, PreviewEntityState> m_PreviewStates;
         std::vector<DynamicBodyEntry> m_DynamicBodies;
-        std::deque<entt::entity> m_ScorchDecals;
+        std::deque<ScorchDecalEntry> m_ScorchDecals;
         Scene* m_BoundScene = nullptr;
 
         // Pre-reserved zero-alloc BFS scratch buffers (reused across all impacts)
@@ -234,6 +246,7 @@ namespace Kite {
         uint32_t m_TotalSubFractures = 0u;
         uint32_t m_TotalRecycledBodies = 0u;
         uint64_t m_TotalVfxChipsSpawned = 0ull;
+        uint64_t m_TotalTrailDustBursts = 0ull;
     };
 
 } // namespace Kite

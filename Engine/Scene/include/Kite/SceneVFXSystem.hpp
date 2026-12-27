@@ -309,6 +309,16 @@ namespace Kite {
             uint32_t chipCount,
             PhysicsScene* physicsScene = nullptr);
 
+        KITE_API uint32_t TriggerDestructionTrailDust(
+            const glm::vec3& worldPos,
+            const glm::vec3& velDir,
+            PhysicsScene* physicsScene = nullptr);
+
+        KITE_API uint32_t TriggerLaserCutSparks(
+            const glm::vec3& worldPos,
+            const glm::vec3& surfaceNormal,
+            PhysicsScene* physicsScene = nullptr);
+
         // Applies a unified Destruction/Physics field impulse to active CPU particles.
         // fieldKind: 0 = RadialImpulse, 1 = CuttingBeam (dirOrTarget = segment end), 2 = GravityVortex (negative strength = throw).
         KITE_API uint32_t ApplyFieldImpulse(
@@ -369,6 +379,8 @@ namespace Kite {
         VFXInstancePool m_TransientPool;
         VFXInstanceHandle m_TerrainDebrisPoolHandle;
         VFXInstanceHandle m_DestructionDebrisPoolHandle;
+        VFXInstanceHandle m_DestructionTrailDustHandle;
+        VFXInstanceHandle m_LaserCutSparkHandle;
         uint32_t m_NextGeneration = 1;
         uint32_t m_MaxSceneCollisionQueriesPerTick = 2048;
         uint64_t m_DroppedCollisionQueries = 0;

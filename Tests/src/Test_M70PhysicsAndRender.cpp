@@ -230,6 +230,26 @@ namespace {
         ok &= Check(vfxChips >= 50u, "Impact must spawn >= 50 VFX mesh micro-debris chips automatically");
         ok &= Check(scorchCount > 0u && scorchCount <= 16u, "Impact must spawn bounded scorch DecalVolumeComponent (1..16)");
 
+        // Stage 2.5: Fast flying debris trailing dust + molten laser-cut scorch decal cooldown
+        for (int s = 0; s < 12; ++s) {
+            physA.Step(1.0f / 60.0f);
+            dsysA.Step(sceneA, &physA, 1.0f / 60.0f);
+        }
+        DestructionFieldDesc cut{};
+        cut.Kind = DestructionFieldKind::CuttingBeam;
+        cut.Origin = { -2.5f, 1.4f, 0.0f };
+        cut.TargetOrDirection = { 2.5f, 1.4f, 0.0f };
+        cut.Radius = 0.7f;
+        cut.StrainMagnitude = 220.0f;
+        cut.ForceMagnitude = 10.0f;
+        dsysA.ApplyField(sceneA, &physA, cut);
+        for (int s = 0; s < 12; ++s) {
+            physA.Step(1.0f / 60.0f);
+            dsysA.Step(sceneA, &physA, 1.0f / 60.0f);
+        }
+        ok &= Check(dsysA.GetTotalTrailDustBursts() > 0ull, "Fast flying debris must emit trailing dust puffs");
+        ok &= Check(dsysA.GetActiveScorchDecalCount() <= 16u, "Molten scorch decals must stay bounded <= 16");
+
         dsysA.Clear(&physA);
         dsysB.Clear(&physB);
         ok &= Check(dsysA.GetActiveScorchDecalCount() == 0u, "Clear() must remove transient scorch decals");
