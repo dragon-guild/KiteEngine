@@ -21,6 +21,8 @@ add_library(KiteScene OBJECT
     src/SceneComponentCodecs.cpp
     src/WorldPartitionCodecs.cpp
     src/ScenePhysicsBridge.cpp
+    src/SceneDestructionSystem.cpp
+    src/SceneDestructionSystem_Physics.cpp
     src/SceneNavigationBridge.cpp
     src/ScenePluginContractBridge.cpp
     src/WorldQueryRegistry.cpp

@@ -38,6 +38,7 @@
 #include <Kite/WindComponents.hpp>
 #include <Kite/Path.hpp>
 #include <Kite/PhysicsComponents.hpp>
+#include <Kite/DestructibleComponent.hpp>
 #include <Kite/JointComponents.hpp>
 #include <Kite/RagdollComponent.hpp>
 #include <Kite/PhysicsMaterial.hpp>
@@ -4018,6 +4019,39 @@ namespace Kite {
                     .WithDisplayName("Max Voices").WithRange(1.0f, 64.0f, 1.0f),
             };
             RegisterReflectedCodec<PhysicsImpactAudioComponent>(codecs, std::move(desc));
+        }
+
+        // DestructibleComponent (M70-B0: Offline Voronoi Fracture & Clusters)
+        {
+            TypeDescriptor desc;
+            desc.TypeName = "DestructibleComponent";
+            desc.DisplayName = "Destructible Mesh";
+            desc.Category = "Physics";
+            desc.Tier = ReflectionTier::PureReflected;
+            BindComponentOps<DestructibleComponent>(desc);
+            desc.Properties = {
+                MakeProperty<DestructibleComponent, &DestructibleComponent::DestructibleAssetPath>("DestructibleAssetPath", PropertyType::String)
+                    .WithDisplayName("Destructible Asset").WithAssetKind("DestructibleMesh"),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::DamageScale>("DamageScale", PropertyType::Float)
+                    .WithDisplayName("Damage Scale").WithRange(0.0f, 100.0f, 0.1f),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::ThresholdL0>("ThresholdL0", PropertyType::Float)
+                    .WithDisplayName("Threshold L0 (Fracture)").WithRange(0.1f, 10000.0f, 1.0f),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::ThresholdL1>("ThresholdL1", PropertyType::Float)
+                    .WithDisplayName("Threshold L1 (Sub-Fracture)").WithRange(0.1f, 10000.0f, 1.0f),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::ThresholdL2>("ThresholdL2", PropertyType::Float)
+                    .WithDisplayName("Threshold L2 (Debris)").WithRange(0.1f, 10000.0f, 1.0f),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::ImpulseToDamageScale>("ImpulseToDamageScale", PropertyType::Float)
+                    .WithDisplayName("Impulse To Damage").WithRange(0.0f, 10.0f, 0.01f),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::SpawnDebrisFX>("SpawnDebrisFX", PropertyType::Bool)
+                    .WithDisplayName("Spawn Debris FX"),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::EnableSecondarySubFracture>("EnableSecondarySubFracture", PropertyType::Bool)
+                    .WithDisplayName("Secondary Sub-Fracture"),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::DebrisLifetimeSec>("DebrisLifetimeSec", PropertyType::Float)
+                    .WithDisplayName("Debris Lifetime (s)").WithRange(1.0f, 120.0f, 0.5f),
+                MakeProperty<DestructibleComponent, &DestructibleComponent::FadeOutSec>("FadeOutSec", PropertyType::Float)
+                    .WithDisplayName("Fade Out (s)").WithRange(0.1f, 15.0f, 0.1f),
+            };
+            RegisterReflectedCodec<DestructibleComponent>(codecs, std::move(desc));
         }
 
         // Navigation Components (M31-C1.1)

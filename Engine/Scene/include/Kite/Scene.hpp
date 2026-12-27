@@ -44,6 +44,7 @@ namespace Kite {
 
     class Entity;
     class SceneVFXSystem;
+    class SceneDestructionSystem;
     class SimulationClock;
     class SceneSpatialGrid;
     class SceneSignificance;
@@ -196,6 +197,9 @@ namespace Kite {
         SceneVFXSystem& GetVFXSystem() { return *m_VFXSystem; }
         const SceneVFXSystem& GetVFXSystem() const { return *m_VFXSystem; }
 
+        SceneDestructionSystem& GetDestructionSystem() { return *m_DestructionSystem; }
+        const SceneDestructionSystem& GetDestructionSystem() const { return *m_DestructionSystem; }
+
         CameraDirector& GetCameraDirector() { return m_CameraDirector; }
         const CameraDirector& GetCameraDirector() const { return m_CameraDirector; }
 
@@ -332,6 +336,7 @@ namespace Kite {
         UIDataContext m_UIDataContext;
         SceneEventBus m_EventBus;
         std::unique_ptr<SceneVFXSystem> m_VFXSystem;
+        std::unique_ptr<SceneDestructionSystem> m_DestructionSystem;
         CameraDirector m_CameraDirector;
         SceneRuntimeControl m_RuntimeControl{};
         float m_UnscaledDeltaTime = 0.0f;

@@ -40,6 +40,7 @@
 #include <Kite/Input.hpp>
 #include <Kite/PrefabSerializer.hpp>
 #include <Kite/ScenePhysicsBridge.hpp>
+#include <Kite/SceneDestructionSystem.hpp>
 #include <Kite/SceneNavigationBridge.hpp>
 #include <Kite/WindComponents.hpp>
 #include <Kite/WindField.hpp>
@@ -90,6 +91,7 @@ namespace Kite {
     Scene::Scene()
         : SceneData(),
           m_VFXSystem(std::make_unique<SceneVFXSystem>()),
+          m_DestructionSystem(std::make_unique<SceneDestructionSystem>()),
           m_SpatialGrid(std::make_unique<SceneSpatialGrid>()),
           m_Significance(std::make_unique<SceneSignificance>(*this)),
           m_Scheduler(std::make_unique<SceneScheduler>(*this)),
@@ -276,6 +278,7 @@ namespace Kite {
         SceneCharacterBridge::OnRuntimeStop(*this);
         SceneNavigationBridge::OnRuntimeStop(*this);
         if (m_VFXSystem) m_VFXSystem->Clear();
+        if (m_DestructionSystem) m_DestructionSystem->Clear(m_RuntimePhysicsScene);
         if (m_WindField) m_WindField->Reset();
         if (m_WeatherState) m_WeatherState->ClearAll();
         if (m_ReplicationManager) m_ReplicationManager->Reset();
@@ -921,6 +924,7 @@ namespace Kite {
         SceneNavigationBridge::SyncAgentsFromPhysics(*this);
         ScenePhysicsBridge::DispatchContactEvents(*this, ps);
         if (ps) SceneJointBridge::EvaluateBreakageAndSync(*this, ps, m_ExtensionFixedDelta);
+        if (m_DestructionSystem) m_DestructionSystem->Step(*this, ps, m_ExtensionFixedDelta);
         m_EventBus.Drain(4);
         RunExtensionPhase(ExtensionPhase::PostPhysics, m_ExtensionFixedDelta);
         GetCommandBuffer().Execute(*this);
@@ -1313,6 +1317,7 @@ namespace Kite {
             SceneRagdollBridge::TeardownEntityRagdoll(*this, entity);
         if (type == entt::type_hash<VFXComponent>::value() || type == entt::type_hash<CharacterVFXComponent>::value()) {
             if (m_VFXSystem) m_VFXSystem->TeardownEntity(*this, entity);
+            if (m_DestructionSystem) m_DestructionSystem->TeardownEntity(entity, m_RuntimePhysicsScene);
         }
         if (type == entt::type_hash<AnimatorComponent>::value())
             SceneCharacterBridge::NotifyAnimatorRemoved(*this, entity);
