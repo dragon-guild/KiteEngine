@@ -844,6 +844,21 @@ void UpdateAndCompactCS(uint3 tid : SV_DispatchThreadID, uint gtid : SV_GroupInd
                 s.Position += currentVel * dt;
                 s.Rotation += s.AngularVelocity * dt;
 
+                // M69-C1: Optional GPU Data Interface constraints packed into u_ReservedM39[0..3]
+                // u_ReservedM39[0] = (enableMask, waterSurfaceY, waterDrag, terrainRestitution)
+                // bit0 = WaterSurfaceDI, bit1 = TerrainPlaneDI
+                uint diMask = (uint)u_ReservedM39[0].x;
+                if ((diMask & 1u) != 0u && s.Position.y < u_ReservedM39[0].y) {
+                    float wDrag = max(0.0, u_ReservedM39[0].z);
+                    s.Velocity *= exp(-wDrag * dt);
+                }
+                if ((diMask & 2u) != 0u && s.Position.y < u_ReservedM39[1].y) {
+                    s.Position.y = u_ReservedM39[1].y;
+                    if (s.Velocity.y < 0.0) {
+                        s.Velocity.y = -s.Velocity.y * clamp(u_ReservedM39[0].w, 0.0, 1.0);
+                    }
+                }
+
                 bool killCol = false;
                 if ((u_CollisionAndEventMeta.z & 1u) != 0u) {
                     uint colFlags = u_CollisionAndEventMeta.z;

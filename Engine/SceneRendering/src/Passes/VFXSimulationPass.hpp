@@ -62,6 +62,19 @@ namespace Kite::Passes {
         nri::Descriptor* MorphWeightsSRV = nullptr;
     };
 
+    struct VFXGpuDataInterfaceContext {
+        const RHI::RHITexture* TerrainHeightfieldAtlas = nullptr;
+        const RHI::RHITexture* WaterWakeMap = nullptr;
+        const RHI::RHITexture* Fluid2DVelocityTex = nullptr;
+        glm::vec4 TerrainBoundsMinAndRestitution{0.0f, 0.0f, 0.0f, 0.35f};
+        glm::vec4 TerrainBoundsMaxAndHeightScale{0.0f, 0.0f, 0.0f, 1.0f};
+        float WaterSurfaceHeight = 0.0f;
+        float WaterDrag = 1.5f;
+        bool HasTerrainDI = false;
+        bool HasWaterDI = false;
+        bool HasFluid2DDI = false;
+    };
+
     struct VFXGpuPoolRenderView {
         const RHI::RHIBuffer* RenderParticlesBuffer = nullptr;
         const RHI::RHIBuffer* AliveIndicesBuffer = nullptr;
@@ -155,6 +168,8 @@ namespace Kite::Passes {
         uint32_t GetLastFrameDispatchCount() const { return m_LastFrameDispatchCount; }
 
         const RHI::RHIPipelineLayout& GetPipelineLayout() const { return m_LayoutIndirectDispatch; }
+        void SetDataInterfaceContext(const VFXGpuDataInterfaceContext& ctx) { m_DataInterfaceCtx = ctx; }
+        const VFXGpuDataInterfaceContext& GetDataInterfaceContext() const { return m_DataInterfaceCtx; }
         void RegisterCustomGeneration(uint64_t customKey, std::shared_ptr<const VFXReadyGeneration> generation);
         void UnregisterCustomGeneration(uint64_t customKey);
         void ClearCustomGenerations();
@@ -382,6 +397,7 @@ namespace Kite::Passes {
         std::vector<uint8_t> m_ScratchCBBytes;
         std::vector<uint8_t> m_ScratchRibbonCBBytes;
         std::vector<PreparedStep> m_PreparedSteps;
+        VFXGpuDataInterfaceContext m_DataInterfaceCtx{};
         std::vector<VFXGpuAsyncPoolTelemetry> m_LatestAsyncTelemetry;
         std::unordered_map<uint64_t, std::shared_ptr<const VFXReadyGeneration>> m_CustomGenerations;
         FrameInputs m_PendingInputs{};

@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <Kite/Export.hpp>
 #include <Kite/RHI/RHIBuffer.hpp>
 #include <Kite/RHI/RHICommandBuffer.hpp>
 #include <Kite/RHI/RHIDescriptorPool.hpp>
@@ -50,15 +51,15 @@ namespace Kite::Passes {
         VFXFluid2DPass(const VFXFluid2DPass&) = delete;
         VFXFluid2DPass& operator=(const VFXFluid2DPass&) = delete;
 
-        bool Init(RHI::RHIDevice& device);
-        void Shutdown();
+        KITE_API bool Init(RHI::RHIDevice& device);
+        KITE_API void Shutdown();
 
         bool IsInitialized() const { return m_Initialized; }
         bool HasAllocatedTargets() const { return m_AllocatedResolution > 0u; }
         uint64_t GetAllocatedVramBytes() const { return m_AllocatedVramBytes; }
         uint32_t GetResolution() const { return m_AllocatedResolution; }
 
-        bool RecordStep(RHI::RHICommandBuffer& cmd, const VFXFluid2DStepParams& params);
+        KITE_API bool RecordStep(RHI::RHICommandBuffer& cmd, const VFXFluid2DStepParams& params);
 
         const RHI::RHITexture* GetVelocityTexture() const {
             return m_AllocatedResolution > 0u ? &m_VelTex[m_VelParity] : nullptr;

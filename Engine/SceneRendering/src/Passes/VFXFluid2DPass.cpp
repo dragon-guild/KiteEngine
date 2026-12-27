@@ -47,33 +47,36 @@ namespace Kite::Passes {
             return false;
         }
 
-        // Root layout: 1 root CBV (b0, space0) + 1 descriptor set (space1: t0..t3, u0..u2, s0)
+        // Root layout: 1 root CBV (b0, space0) + 1 descriptor set (space1: t0..t3, u4..u6, s0)
+        // Individual single-slot ranges avoid HLSL/SPIR-V binding aliasing & array mismatches.
         // Total = 2 + 1 = 3 DWORDs (<< 64 DWORD budget)
         nri::RootDescriptorDesc cbvRoot{};
         cbvRoot.registerIndex = 0u;
         cbvRoot.descriptorType = nri::DescriptorType::CONSTANT_BUFFER;
         cbvRoot.shaderStages = nri::StageBits::COMPUTE_SHADER;
 
-        nri::DescriptorRangeDesc ranges[3]{};
-        ranges[0].baseRegisterIndex = 0u;
-        ranges[0].descriptorNum = 4u;
-        ranges[0].descriptorType = nri::DescriptorType::TEXTURE;
-        ranges[0].shaderStages = nri::StageBits::COMPUTE_SHADER;
-
-        ranges[1].baseRegisterIndex = 0u;
-        ranges[1].descriptorNum = 3u;
-        ranges[1].descriptorType = nri::DescriptorType::STORAGE_TEXTURE;
-        ranges[1].shaderStages = nri::StageBits::COMPUTE_SHADER;
-
-        ranges[2].baseRegisterIndex = 0u;
-        ranges[2].descriptorNum = 1u;
-        ranges[2].descriptorType = nri::DescriptorType::SAMPLER;
-        ranges[2].shaderStages = nri::StageBits::COMPUTE_SHADER;
+        nri::DescriptorRangeDesc ranges[8]{};
+        for (uint32_t i = 0; i < 4u; ++i) {
+            ranges[i].baseRegisterIndex = i;
+            ranges[i].descriptorNum = 1u;
+            ranges[i].descriptorType = nri::DescriptorType::TEXTURE;
+            ranges[i].shaderStages = nri::StageBits::COMPUTE_SHADER;
+        }
+        for (uint32_t i = 0; i < 3u; ++i) {
+            ranges[4u + i].baseRegisterIndex = 4u + i;
+            ranges[4u + i].descriptorNum = 1u;
+            ranges[4u + i].descriptorType = nri::DescriptorType::STORAGE_TEXTURE;
+            ranges[4u + i].shaderStages = nri::StageBits::COMPUTE_SHADER;
+        }
+        ranges[7].baseRegisterIndex = 0u;
+        ranges[7].descriptorNum = 1u;
+        ranges[7].descriptorType = nri::DescriptorType::SAMPLER;
+        ranges[7].shaderStages = nri::StageBits::COMPUTE_SHADER;
 
         nri::DescriptorSetDesc setDesc{};
         setDesc.registerSpace = 1u;
         setDesc.ranges = ranges;
-        setDesc.rangeNum = 3u;
+        setDesc.rangeNum = 8u;
 
         nri::PipelineLayoutDesc layoutDesc{};
         layoutDesc.rootRegisterSpace = 0u;
@@ -215,11 +218,14 @@ namespace Kite::Passes {
                                          uint32_t groupsX,
                                          uint32_t groupsY) {
         if (!set || !pipeline) return false;
-        if (!m_DescPool.UpdateTextureRange(set, 0u, 0u, {srcVel, srcDens, srcScA, srcScB}) ||
-            !m_DescPool.UpdateStorageTexture(set, 1u, 0u, dstVel) ||
-            !m_DescPool.UpdateStorageTexture(set, 1u, 1u, dstDens) ||
-            !m_DescPool.UpdateStorageTexture(set, 1u, 2u, dstSc) ||
-            !m_DescPool.UpdateSampler(set, 2u, 0u, m_LinearClamp.GetNative())) {
+        if (!m_DescPool.UpdateTexture(set, 0u, 0u, srcVel) ||
+            !m_DescPool.UpdateTexture(set, 1u, 0u, srcDens) ||
+            !m_DescPool.UpdateTexture(set, 2u, 0u, srcScA) ||
+            !m_DescPool.UpdateTexture(set, 3u, 0u, srcScB) ||
+            !m_DescPool.UpdateStorageTexture(set, 4u, 0u, dstVel) ||
+            !m_DescPool.UpdateStorageTexture(set, 5u, 0u, dstDens) ||
+            !m_DescPool.UpdateStorageTexture(set, 6u, 0u, dstSc) ||
+            !m_DescPool.UpdateSampler(set, 7u, 0u, m_LinearClamp.GetNative())) {
             return false;
         }
         cmd.SetPipeline(pipeline);
@@ -243,6 +249,7 @@ namespace Kite::Passes {
         cb.SplatForceCol = {params.SplatForce.x, params.SplatForce.y, params.SplatDensity, 0.0f};
         if (!m_ConstantsCB.UpdateData(&cb, sizeof(cb))) return false;
 
+        m_DescPool.Bind(cmd.GetNative());
         cmd.SetPipelineLayout(nri::BindPoint::COMPUTE, m_Layout);
         cmd.SetRootDescriptor(0u, m_ConstantsCB.GetCBV(), 0u, nri::BindPoint::COMPUTE);
 

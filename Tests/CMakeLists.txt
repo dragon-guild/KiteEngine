@@ -910,6 +910,38 @@ add_test(
 )
 set_tests_properties(KiteM69GraphPerfAndLintTests_GPU PROPERTIES LABELS "gpu;vfx;m69;validation" TIMEOUT 300)
 
+add_executable(KiteM69FluidsAndStagesTests
+    src/Test_M69FluidsAndStages.cpp
+)
+target_link_libraries(KiteM69FluidsAndStagesTests PRIVATE
+    Kite::Engine
+)
+target_include_directories(KiteM69FluidsAndStagesTests PRIVATE
+    "${CMAKE_SOURCE_DIR}/Engine/SceneRendering/src/Passes"
+)
+target_compile_definitions(KiteM69FluidsAndStagesTests PRIVATE
+    KITE_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+if(KITE_BUILD_SHARED_ENGINE)
+    kite_stage_runtime_dlls(KiteM69FluidsAndStagesTests)
+endif()
+if(MSVC)
+    target_compile_options(KiteM69FluidsAndStagesTests PRIVATE /FS)
+endif()
+
+add_test(
+    NAME KiteM69FluidsAndStagesTests
+    COMMAND KiteM69FluidsAndStagesTests --cpu-only
+)
+set_tests_properties(KiteM69FluidsAndStagesTests PROPERTIES LABELS "cpu;vfx;m69" TIMEOUT 120)
+
+add_test(
+    NAME KiteM69FluidsAndStagesTests_GPU
+    COMMAND KiteM69FluidsAndStagesTests --gpu-only
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+)
+set_tests_properties(KiteM69FluidsAndStagesTests_GPU PROPERTIES LABELS "gpu;vfx;m69;validation" TIMEOUT 300)
+
 add_executable(KiteM28ContractAndPolicyTests
     src/Test_M28ContractAndPolicy.cpp
 )

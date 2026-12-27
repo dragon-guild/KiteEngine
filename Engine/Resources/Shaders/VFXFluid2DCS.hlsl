@@ -32,9 +32,12 @@ Texture2D<float4>   u_SrcDensity  : register(t1, space1);
 Texture2D<float>    u_SrcScalarA  : register(t2, space1); // pressure or curl
 Texture2D<float>    u_SrcScalarB  : register(t3, space1); // divergence
 
-RWTexture2D<float4> u_DstVel      : register(u0, space1);
-RWTexture2D<float4> u_DstDensity  : register(u1, space1);
-RWTexture2D<float>  u_DstScalar   : register(u2, space1);
+[[vk::image_format("rgba16f")]]
+RWTexture2D<float4> u_DstVel      : register(u4, space1);
+[[vk::image_format("rgba16f")]]
+RWTexture2D<float4> u_DstDensity  : register(u5, space1);
+[[vk::image_format("r32f")]]
+RWTexture2D<float>  u_DstScalar   : register(u6, space1);
 
 SamplerState        u_LinearClamp : register(s0, space1);
 
