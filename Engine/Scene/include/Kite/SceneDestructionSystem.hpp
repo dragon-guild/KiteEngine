@@ -212,6 +212,7 @@ namespace Kite {
         std::vector<uint8_t> m_GroundedMask;
         std::vector<uint32_t> m_IslandScratch;
         std::vector<uint32_t> m_ClusterScratch;
+        std::vector<glm::vec3> m_LastDetachedWorldPositions;
         std::vector<size_t> m_SubFractureScratch;
 
         std::function<void(const DestructionImpactEvent&)> m_ImpactCallback;

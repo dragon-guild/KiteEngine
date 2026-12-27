@@ -16,6 +16,7 @@
 #include <Kite/Components.hpp>
 #include <Kite/DestructibleComponent.hpp>
 #include <Kite/DestructibleMeshAsset.hpp>
+#include <Kite/FileSystem.hpp>
 #include <Kite/FractureGenerator.hpp>
 #include <Kite/JobSystem.hpp>
 #include <Kite/PerspectiveCamera.hpp>
@@ -50,6 +51,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -483,12 +485,235 @@ namespace {
         return res;
     }
 
+    uint32_t PngCrc32(const uint8_t* data, size_t len) {
+        uint32_t crc = 0xFFFFFFFFu;
+        for (size_t i = 0; i < len; ++i) {
+            crc ^= data[i];
+            for (int b = 0; b < 8; ++b) crc = (crc & 1u) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
+        }
+        return crc ^ 0xFFFFFFFFu;
+    }
+
+    bool WriteUncompressedPngRGBA8(const std::filesystem::path& path, uint32_t w, uint32_t h, const std::vector<uint32_t>& px) {
+        if (w == 0u || h == 0u || px.size() < size_t(w) * h) return false;
+        std::vector<uint8_t> raw;
+        raw.reserve(size_t(h) * (1u + size_t(w) * 4u));
+        for (uint32_t y = 0u; y < h; ++y) {
+            raw.push_back(0u);
+            for (uint32_t x = 0u; x < w; ++x) {
+                const uint32_t c = px[size_t(y) * w + x];
+                raw.push_back(static_cast<uint8_t>(c & 0xFFu));
+                raw.push_back(static_cast<uint8_t>((c >> 8) & 0xFFu));
+                raw.push_back(static_cast<uint8_t>((c >> 16) & 0xFFu));
+                raw.push_back(255u);
+            }
+        }
+        uint32_t s1 = 1u, s2 = 0u;
+        for (uint8_t b : raw) { s1 = (s1 + b) % 65521u; s2 = (s2 + s1) % 65521u; }
+        std::vector<uint8_t> zdata;
+        zdata.push_back(0x78u); zdata.push_back(0x01u);
+        size_t off = 0u;
+        while (off < raw.size()) {
+            const size_t n = std::min<size_t>(65535u, raw.size() - off);
+            const bool last = (off + n >= raw.size());
+            zdata.push_back(last ? 1u : 0u);
+            zdata.push_back(static_cast<uint8_t>(n & 0xFFu));
+            zdata.push_back(static_cast<uint8_t>((n >> 8) & 0xFFu));
+            const uint16_t nn = static_cast<uint16_t>(~n);
+            zdata.push_back(static_cast<uint8_t>(nn & 0xFFu));
+            zdata.push_back(static_cast<uint8_t>((nn >> 8) & 0xFFu));
+            zdata.insert(zdata.end(), raw.begin() + static_cast<std::ptrdiff_t>(off), raw.begin() + static_cast<std::ptrdiff_t>(off + n));
+            off += n;
+        }
+        const uint32_t adler = (s2 << 16) | s1;
+        for (int s = 24; s >= 0; s -= 8) zdata.push_back(static_cast<uint8_t>((adler >> s) & 0xFFu));
+
+        std::vector<uint8_t> out{ 0x89u,'P','N','G',0x0Du,0x0Au,0x1Au,0x0Au };
+        auto putBE = [&](uint32_t v) {
+            for (int s = 24; s >= 0; s -= 8) out.push_back(static_cast<uint8_t>((v >> s) & 0xFFu));
+        };
+        auto putChunk = [&](const char tag[4], const uint8_t* d, size_t sz) {
+            putBE(static_cast<uint32_t>(sz));
+            const size_t tOff = out.size();
+            out.insert(out.end(), tag, tag + 4);
+            if (sz) out.insert(out.end(), d, d + sz);
+            putBE(PngCrc32(out.data() + tOff, 4u + sz));
+        };
+        uint8_t ihdr[13]{
+            static_cast<uint8_t>((w >> 24) & 0xFFu), static_cast<uint8_t>((w >> 16) & 0xFFu),
+            static_cast<uint8_t>((w >> 8) & 0xFFu), static_cast<uint8_t>(w & 0xFFu),
+            static_cast<uint8_t>((h >> 24) & 0xFFu), static_cast<uint8_t>((h >> 16) & 0xFFu),
+            static_cast<uint8_t>((h >> 8) & 0xFFu), static_cast<uint8_t>(h & 0xFFu),
+            8u, 6u, 0u, 0u, 0u
+        };
+        putChunk("IHDR", ihdr, 13u);
+        putChunk("IDAT", zdata.data(), zdata.size());
+        putChunk("IEND", nullptr, 0u);
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream f(path, std::ios::binary);
+        if (!f) return false;
+        f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+        return f.good();
+    }
+
+    bool CaptureControlRigWallPreview(const std::filesystem::path& outDir) {
+        using namespace Kite;
+        using namespace Kite::RHI;
+        const std::filesystem::path contentRoot = std::filesystem::path(KITE_SOURCE_DIR) / "Samples" / "ControlRig" / "Content";
+        const std::filesystem::path wallDslPath = contentRoot / "destruction" / "DEST_ConcreteWall.kiteasset";
+        if (!std::filesystem::exists(wallDslPath)) {
+            std::cerr << "[FAIL] Preview missing asset: " << wallDslPath.string() << "\n";
+            return false;
+        }
+        FileSystem::SetAssetDirectory(contentRoot);
+        auto wallAsset = std::make_shared<DestructibleMeshData>();
+        std::string err;
+        const std::string dsl = FileSystem::ReadTextFile(wallDslPath);
+        if (!wallAsset->DeserializeAssetDSL(dsl, &err) ||
+            !wallAsset->LoadFracBin(wallDslPath.parent_path() / wallAsset->FracBinPath, &err)) {
+            std::cerr << "[FAIL] Preview failed loading DEST_ConcreteWall: " << err << "\n";
+            return false;
+        }
+
+        auto& device = RHIDevice::Get();
+        RHIDeviceDesc devDesc{};
+        devDesc.PreferredBackend = RHIType::Direct3D12;
+        devDesc.AllowFallback = true;
+        devDesc.Headless = true;
+        devDesc.EnableValidation = true;
+        if (!device.Init(devDesc)) return false;
+        struct DeviceGuard {
+            ~DeviceGuard() {
+                RHIBindlessRegistry::Get().Shutdown();
+                RHIPipelineCache::Get().Clear();
+                RHIDevice::Get().Shutdown();
+                if (RHIShaderCompiler::Get().IsInitialized()) RHIShaderCompiler::Get().Shutdown();
+            }
+        } dGuard;
+
+        const uint32_t kW = 512u, kH = 512u;
+        RHISceneRenderer renderer;
+        if (!renderer.Init(device, false)) return false;
+        struct RendererGuard {
+            RHIDevice* Dev; RHISceneRenderer* R;
+            ~RendererGuard() { if (Dev) Dev->WaitIdle(); if (R) R->Shutdown(); }
+        } rGuard{ &device, &renderer };
+
+        RHITexture col, dep;
+        auto colDesc = RHITextureDesc::RenderTarget2D(kW, kH, RHITextureFormat::RGBA8_UNORM, "M70_PreviewColor");
+        colDesc.Usage = colDesc.Usage | RHITextureUsage::CopySource | RHITextureUsage::ShaderResource;
+        auto depDesc = RHITextureDesc::DepthStencil2D(kW, kH, RHITextureFormat::D32_FLOAT, "M70_PreviewDepth");
+        if (!col.Init(colDesc) || !dep.Init(depDesc)) return false;
+        auto vt = std::make_shared<RHIViewTargets>();
+        RHIViewTargetDesc vtDesc{};
+        vtDesc.Width = kW; vtDesc.Height = kH;
+        vtDesc.ColorFormat = RHITextureFormat::RGBA8_UNORM;
+        vtDesc.DepthFormat = RHITextureFormat::D32_FLOAT;
+        vtDesc.Samples = 1u; vtDesc.HistoryCount = 2u; vtDesc.OwnPrimary = false;
+        if (!vt->Configure(vtDesc, &col, &dep)) return false;
+
+        SceneRenderSettings settings = Kite::TestSupport::MakeMinimalRenderSettings();
+        settings.GeometryRouteMode = GeometryVisibilityMode::CPUForward;
+        settings.EnableShadows = false;
+        settings.EnableSkybox = false;
+        settings.EnableToneMapping = false;
+
+        Scene scene;
+        PhysicsScene phys;
+        scene.GetDestructionSystem().RegisterAsset("destruction/DEST_ConcreteWall.kiteasset", wallAsset);
+
+        // Floor
+        auto floorEnt = scene.CreateEntity("Floor");
+        floorEnt.GetComponent<TransformComponent>().Translation = { 0.0f, -0.5f, 0.0f };
+        floorEnt.GetComponent<TransformComponent>().Scale = { 40.0f, 1.0f, 40.0f };
+        auto& fmc = floorEnt.AddComponent<MeshInstance3D>();
+        fmc.AssetPath = "builtin://cube";
+        fmc.RHIMeshAsset = RHIMesh::CreateCube(1.0f);
+        fmc.Color1 = { 0.48f, 0.47f, 0.45f, 1.0f };
+        fmc.Color2 = { 0.36f, 0.35f, 0.34f, 1.0f };
+        fmc.PatternMode = 1;
+        fmc.TileScale = 20.0f;
+        floorEnt.AddComponent<RigidBody3D>().MotionType = BodyMotionType::Static;
+        auto& fcol = floorEnt.AddComponent<CollisionShape3D>();
+        fcol.ShapeType = CollisionShapeType::Box;
+        fcol.HalfExtent = { 0.5f, 0.5f, 0.5f };
+
+        // Real DEST_ConcreteWall with matching exterior material
+        auto wallEnt = scene.CreateEntity("ConcreteWall");
+        wallEnt.GetComponent<TransformComponent>().Translation = { 0.0f, 1.75f, 0.0f };
+        wallEnt.GetComponent<TransformComponent>().Scale = { 6.0f, 3.5f, 0.5f };
+        auto& wmc = wallEnt.AddComponent<MeshInstance3D>();
+        wmc.AssetPath = "builtin://cube";
+        wmc.RHIMeshAsset = RHIMesh::CreateCube(1.0f);
+        auto& wmat = wallEnt.AddComponent<MaterialComponent>();
+        wmat.AssetPath = "materials/M_Concrete_Exterior.kiteasset";
+        wmat.AlbedoColor = { 0.92f, 0.91f, 0.89f, 1.0f };
+        wmat.Roughness = 1.0f; wmat.Metallic = 1.0f;
+        wmat.UVScale = { 3.0f, 1.75f };
+        auto& wdc = wallEnt.AddComponent<DestructibleComponent>();
+        wdc.DestructibleAssetPath = "destruction/DEST_ConcreteWall.kiteasset";
+        wdc.ThresholdL0 = 25.0f; wdc.ThresholdL1 = 45.0f;
+
+        auto lightEnt = scene.CreateEntity("Sun");
+        lightEnt.GetComponent<TransformComponent>().Rotation = glm::quat(glm::vec3(-0.48f, 0.85f, 0.0f));
+        auto& dl = lightEnt.AddComponent<DirectionalLightComponent>();
+        dl.Intensity = 1.05f; dl.Color = { 1.0f, 0.96f, 0.90f };
+        scene.UpdateWorldTransforms();
+        scene.OnRuntimeStart(&phys);
+
+        // Slight 3/4 view to inspect front exterior AND rough 3D interior fracture thickness!
+        PerspectiveCamera cam;
+        cam.SetPerspective(48.0f, 1.0f, 0.1f, 100.0f);
+        cam.SetPosition({ 3.1f, 2.5f, 7.2f });
+        cam.SetRotation({ -7.0f, 23.0f, 0.0f });
+
+        SceneExtractionOptions opts{};
+        opts.Settings = &settings;
+        opts.CameraOverride = &cam;
+        opts.UpdateTransforms = false;
+
+        std::vector<uint32_t> px;
+        const uint32_t detached = scene.GetDestructionSystem().ApplyRadialDamage(
+            scene, &phys, { 0.0f, 1.95f, 0.15f }, 1.65f, 150.0f, 16.0f, 1.4f);
+        std::cout << "[Preview] detached=" << detached
+                  << " intactRatio=" << wdc.RuntimeIntactRatio
+                  << " isFractured=" << wdc.IsFractured
+                  << " activeBodies=" << scene.GetDestructionSystem().GetActiveDebrisBodyCount()
+                  << " chunks=" << wallAsset->Chunks.size() << "\n";
+        for (int s = 0; s < 35; ++s) {
+            phys.Step(1.0f / 60.0f);
+            scene.GetDestructionSystem().Step(scene, &phys, 1.0f / 60.0f);
+        }
+        Kite::ClearDestructionMeshCacheForTest();
+        RenderWorld rw = ExtractRenderWorld(scene, opts);
+        ResolveRenderWorldResources(rw);
+        size_t destMeshCount = 0u;
+        size_t validMatCount = 0u;
+        for (const auto& mr : rw.MeshTable) {
+            if (mr.MeshURI.rfind("destructible://", 0u) == 0u) ++destMeshCount;
+        }
+        for (const auto& mat : rw.MaterialTable) {
+            if (mat.RHIMaterialAsset) ++validMatCount;
+        }
+        std::cout << "[Preview] meshes=" << rw.Meshes.size()
+                  << " destructibleMeshes=" << destMeshCount
+                  << " validRHIMats=" << validMatCount << "\n";
+        renderer.RenderWorldView(rw, cam, &col, &dep, settings, nullptr, vt, true);
+        if (!device.WaitIdle() || !renderer.WasLastRenderSuccessful()) return false;
+        if (!ReadbackRGBA8(device, col, RHIResourceLayout::ShaderResource, kW, kH, px)) return false;
+
+        scene.OnRuntimeStop(&phys);
+        return WriteUncompressedPngRGBA8(outDir / "breach_preview.png", kW, kH, px);
+    }
+
 } // namespace
 
 int main(int argc, char** argv) {
     bool runGpu = false;
+    std::string savePngDir;
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--gpu") runGpu = true;
+        else if (std::string(argv[i]) == "--save-png" && i + 1 < argc) savePngDir = argv[++i];
     }
 
     if (!runGpu) {
@@ -506,6 +731,12 @@ int main(int argc, char** argv) {
             }
         }
     } pGuard;
+
+    if (!savePngDir.empty()) {
+        const bool pOk = CaptureControlRigWallPreview(savePngDir);
+        std::cout << (pOk ? "[PASS] Saved breach_preview.png\n" : "[FAIL] Failed saving breach_preview.png\n");
+        return pOk ? 0 : 1;
+    }
 
     auto wallAsset = MakeTestWallAsset();
     if (!Check(wallAsset != nullptr, "GPU wall asset generation failed")) return 1;

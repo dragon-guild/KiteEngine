@@ -274,6 +274,7 @@ void SceneDestructionSystem::RunConnectivityBFSAndDetach(Scene& scene,
 
     // Step 2: Find disconnected floating islands -> detach as 1-3 dynamic compound clusters
     m_BfsVisited.assign(n, 0u);
+    m_LastDetachedWorldPositions.clear();
     uint32_t detachedTotal = 0u;
     for (uint32_t i = 0; i < n; ++i) {
         if (state.ChunkStates[i] != ChunkState::StaticGrounded || m_GroundedMask[i] != 0u || m_BfsVisited[i] != 0u) {
@@ -287,6 +288,7 @@ void SceneDestructionSystem::RunConnectivityBFSAndDetach(Scene& scene,
         while (qh < m_BfsQueue.size()) {
             const uint32_t u = m_BfsQueue[qh++];
             m_IslandScratch.push_back(u);
+            m_LastDetachedWorldPositions.push_back(glm::vec3(state.BaseWorldTransform * glm::vec4(asset.Chunks[u].Centroid, 1.0f)));
             state.ChunkStates[u] = ChunkState::DetachedDynamic;
             for (uint32_t ei = g.RowOffsets[u]; ei < g.RowOffsets[u + 1u]; ++ei) {
                 if (state.EdgeSevered[ei] != 0u) continue;
@@ -379,8 +381,21 @@ bool SceneDestructionSystem::ApplyPointDamage(Scene& scene,
         if (dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
             const uint32_t chipCount = std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u);
             UpdateEntityImpactAudioCounters(scene, entity, impulse, audioOk);
-            m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
-                worldPoint, worldDir, impulse, chipCount, physicsScene);
+            const size_t rimCount = std::min<size_t>(6u, m_LastDetachedWorldPositions.size());
+            if (rimCount > 1u) {
+                const uint32_t perBurst = std::max<uint32_t>(8u, chipCount / static_cast<uint32_t>(rimCount));
+                uint32_t spawned = 0u;
+                for (size_t ri = 0u; ri < rimCount; ++ri) {
+                    const size_t idx = (ri * m_LastDetachedWorldPositions.size()) / rimCount;
+                    const uint32_t n = (ri + 1u == rimCount && chipCount > spawned) ? (chipCount - spawned) : perBurst;
+                    spawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                        m_LastDetachedWorldPositions[idx], worldDir, impulse, n, physicsScene);
+                }
+                m_TotalVfxChipsSpawned += spawned;
+            } else {
+                m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                    worldPoint, worldDir, impulse, chipCount, physicsScene);
+            }
             SpawnOrRecycleScorchDecal(scene, worldPoint, worldDir);
             if (m_ImpactCallback) {
                 m_ImpactCallback(DestructionImpactEvent{
@@ -476,12 +491,25 @@ uint32_t SceneDestructionSystem::ApplyRadialDamage(Scene& scene,
             if (dc.SpawnDebrisFX && m_LastImpactDetachedCount > 0u) {
                 const uint32_t chipCount = std::min<uint32_t>(150u, 50u + m_LastImpactDetachedCount * 8u);
                 UpdateEntityImpactAudioCounters(scene, e, impulse, audioOk);
-                m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
-                    worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), impulse, chipCount, physicsScene);
-                SpawnOrRecycleScorchDecal(scene, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f));
+                const size_t rimCount = std::min<size_t>(6u, m_LastDetachedWorldPositions.size());
+                if (rimCount > 1u) {
+                    const uint32_t perBurst = std::max<uint32_t>(8u, chipCount / static_cast<uint32_t>(rimCount));
+                    uint32_t spawned = 0u;
+                    for (size_t ri = 0u; ri < rimCount; ++ri) {
+                        const size_t idx = (ri * m_LastDetachedWorldPositions.size()) / rimCount;
+                        const uint32_t n = (ri + 1u == rimCount && chipCount > spawned) ? (chipCount - spawned) : perBurst;
+                        spawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                            m_LastDetachedWorldPositions[idx], fallbackDir, impulse, n, physicsScene);
+                    }
+                    m_TotalVfxChipsSpawned += spawned;
+                } else {
+                    m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                        worldCenter, fallbackDir, impulse, chipCount, physicsScene);
+                }
+                SpawnOrRecycleScorchDecal(scene, worldCenter, fallbackDir);
                 if (m_ImpactCallback) {
                     m_ImpactCallback(DestructionImpactEvent{
-                        e, worldCenter, glm::vec3(0.0f, 1.0f, 0.0f), scaledDmg, impulse,
+                        e, worldCenter, fallbackDir, scaledDmg, impulse,
                         m_LastImpactDetachedCount, chipCount, audioOk, true
                     });
                 }

@@ -886,8 +886,8 @@ namespace Kite {
             chipEm.Config.EndSize = { 0.03f, 0.09f };
             chipEm.Config.StartColor = glm::vec4(0.54f, 0.52f, 0.49f, 1.0f);
             chipEm.Config.SimulationSpace = ParticleSimulationSpace::World;
-            chipEm.Config.Shape.Type = ParticleEmitterShapeType::Hemisphere;
-            chipEm.Config.Shape.Radius = 0.35f;
+            chipEm.Config.Shape.Type = ParticleEmitterShapeType::Sphere;
+            chipEm.Config.Shape.Radius = 0.30f;
             def.Emitters.push_back(std::move(chipEm));
 
             // Emitter 1: Expanding dust puff billboards
@@ -934,7 +934,7 @@ namespace Kite {
             const glm::vec3 up = (std::abs(fwd.y) < 0.99f) ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f);
             rot = glm::quatLookAt(fwd, up);
         }
-        const uint32_t clampedChips = std::clamp(chipCount, 50u, 150u);
+        const uint32_t clampedChips = std::clamp(chipCount, 8u, 150u);
         inst->LastWorldPosition = worldPos;
         EmitBurst(m_DestructionDebrisPoolHandle, clampedChips, worldPos, rot);
         UpdateInstanceWorldBounds(*inst);
