@@ -26,8 +26,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_flare_core.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_FlareCore.kiteasset"
-        materialAssetUUID: "7300000000005000003"
         Config {
             name: "Tracer Core Glow"
             moduleEmission: true
@@ -42,7 +40,7 @@ ParticleEmitter {
             moduleSubEmitters: false
             maxParticles: 48
             emissionRate: 0
-            rateOverDistance: 2.6
+            rateOverDistance: 2.2
             teleportThreshold: 8.0
             startDelay: 0
             prewarmTime: 0
@@ -52,7 +50,6 @@ ParticleEmitter {
             playOnAwake: true
             burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000003"
             lifetime: [0.04, 0.08]
             speed: [0.0, 0.3]
             acceleration: [0, 0, 0]
@@ -76,8 +73,8 @@ ParticleEmitter {
             endColor: [1.0, 0.45, 0.08, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [30.0, 15.0, 3.2] }
-                ColorStop { time: 1.0 linearRGB: [10.0, 2.4, 0.25] }
+                ColorStop { time: 0.0 linearRGB: [22.0, 11.0, 2.4] }
+                ColorStop { time: 1.0 linearRGB: [8.0, 2.0, 0.2] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
@@ -98,8 +95,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_smoke_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
-        materialAssetUUID: "7300000000005000002"
         Config {
             name: "Tracer Smoke Trail"
             moduleEmission: true
@@ -114,7 +109,7 @@ ParticleEmitter {
             moduleSubEmitters: false
             maxParticles: 64
             emissionRate: 0
-            rateOverDistance: 2.0
+            rateOverDistance: 1.6
             teleportThreshold: 8.0
             startDelay: 0
             prewarmTime: 0
@@ -124,7 +119,6 @@ ParticleEmitter {
             playOnAwake: true
             burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000002"
             lifetime: [0.24, 0.45]
             speed: [0.1, 0.6]
             acceleration: [0, 0, 0]
@@ -150,13 +144,13 @@ ParticleEmitter {
             orientation: "CameraFacing"
             castShadows: false
             softnessDistance: 0.25
-            startColor: [1.6, 1.55, 1.50, 0.58]
-            endColor: [1.2, 1.18, 1.15, 0.0]
+            startColor: [0.82, 0.80, 0.78, 0.52]
+            endColor: [0.68, 0.66, 0.64, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [1.6, 1.55, 1.50] }
-                ColorStop { time: 1.0 linearRGB: [1.2, 1.18, 1.15] }
-                AlphaStop { time: 0.0 alpha: 0.58 }
+                ColorStop { time: 0.0 linearRGB: [0.82, 0.80, 0.78] }
+                ColorStop { time: 1.0 linearRGB: [0.68, 0.66, 0.64] }
+                AlphaStop { time: 0.0 alpha: 0.52 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }

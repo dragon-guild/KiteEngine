@@ -26,8 +26,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_flare_core.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_FlareCore.kiteasset"
-        materialAssetUUID: "7300000000005000003"
         Config {
             name: "Muzzle Core Flare"
             moduleEmission: true
@@ -50,9 +48,16 @@ ParticleEmitter {
             duration: 0.90
             looping: false
             playOnAwake: true
-            burstCount: 3
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000003"
+            Burst {
+                time: 0.0
+                minCount: 3
+                maxCount: 3
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.04, 0.085]
             speed: [0.5, 2.0]
             acceleration: [0, 0, 0]
@@ -63,8 +68,8 @@ ParticleEmitter {
             radius: 0.08
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [1.5, 2.0]
-            endSize: [0.4, 0.6]
+            startSize: [1.4, 1.9]
+            endSize: [0.35, 0.55]
             startRotation: [0, 6.28318]
             angularVelocity: [0, 0]
             blendMode: "Additive"
@@ -76,8 +81,8 @@ ParticleEmitter {
             endColor: [1.0, 0.48, 0.10, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [36.0, 22.0, 6.5] }
-                ColorStop { time: 1.0 linearRGB: [10.0, 3.0, 0.4] }
+                ColorStop { time: 0.0 linearRGB: [22.0, 14.0, 4.5] }
+                ColorStop { time: 1.0 linearRGB: [8.0, 2.2, 0.3] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
@@ -98,8 +103,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_fire_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_FireFlipbook.kiteasset"
-        materialAssetUUID: "7300000000005000001"
         Config {
             name: "Muzzle Fire Jet"
             moduleEmission: true
@@ -122,9 +125,16 @@ ParticleEmitter {
             duration: 0.90
             looping: false
             playOnAwake: true
-            burstCount: 12
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000001"
+            Burst {
+                time: 0.0
+                minCount: 10
+                maxCount: 12
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.09, 0.17]
             speed: [6.0, 14.0]
             acceleration: [0, 0, 0]
@@ -135,8 +145,8 @@ ParticleEmitter {
             radius: 0.10
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [0.85, 1.25]
-            endSize: [1.8, 2.4]
+            startSize: [0.8, 1.2]
+            endSize: [1.7, 2.3]
             startRotation: [0, 6.28318]
             angularVelocity: [-1.5, 1.5]
             textureRows: 4
@@ -154,8 +164,8 @@ ParticleEmitter {
             endColor: [1.0, 0.35, 0.05, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [26.0, 12.0, 2.2] }
-                ColorStop { time: 1.0 linearRGB: [8.0, 1.6, 0.12] }
+                ColorStop { time: 0.0 linearRGB: [18.0, 7.5, 1.4] }
+                ColorStop { time: 1.0 linearRGB: [6.0, 1.2, 0.1] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
@@ -176,8 +186,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_smoke_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
-        materialAssetUUID: "7300000000005000002"
         Config {
             name: "Muzzle Blast Smoke"
             moduleEmission: true
@@ -200,9 +208,16 @@ ParticleEmitter {
             duration: 0.90
             looping: false
             playOnAwake: true
-            burstCount: 16
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000002"
+            Burst {
+                time: 0.0
+                minCount: 12
+                maxCount: 14
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.45, 0.85]
             speed: [3.5, 9.0]
             acceleration: [0, 0, 0]
@@ -213,8 +228,8 @@ ParticleEmitter {
             radius: 0.14
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [0.75, 1.15]
-            endSize: [2.8, 3.8]
+            startSize: [0.7, 1.1]
+            endSize: [2.4, 3.4]
             startRotation: [0, 6.28318]
             angularVelocity: [-1.1, 1.1]
             textureRows: 4
@@ -228,13 +243,13 @@ ParticleEmitter {
             orientation: "CameraFacing"
             castShadows: false
             softnessDistance: 0.25
-            startColor: [1.5, 1.45, 1.40, 0.75]
-            endColor: [1.1, 1.08, 1.05, 0.0]
+            startColor: [0.45, 0.43, 0.41, 0.65]
+            endColor: [0.75, 0.73, 0.70, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [1.5, 1.45, 1.40] }
-                ColorStop { time: 1.0 linearRGB: [1.1, 1.08, 1.05] }
-                AlphaStop { time: 0.0 alpha: 0.75 }
+                ColorStop { time: 0.0 linearRGB: [0.45, 0.43, 0.41] }
+                ColorStop { time: 1.0 linearRGB: [0.75, 0.73, 0.70] }
+                AlphaStop { time: 0.0 alpha: 0.65 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }
@@ -254,8 +269,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_spark_streak.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_SparkStreak.kiteasset"
-        materialAssetUUID: "7300000000005000004"
         Config {
             name: "Muzzle Sparks"
             moduleEmission: true
@@ -278,9 +291,16 @@ ParticleEmitter {
             duration: 0.90
             looping: false
             playOnAwake: true
-            burstCount: 22
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000004"
+            Burst {
+                time: 0.0
+                minCount: 16
+                maxCount: 20
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.16, 0.38]
             speed: [14.0, 28.0]
             acceleration: [0, 0, 0]
@@ -303,8 +323,8 @@ ParticleEmitter {
             endColor: [1.0, 0.38, 0.05, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [32.0, 18.0, 4.5] }
-                ColorStop { time: 1.0 linearRGB: [9.0, 1.8, 0.15] }
+                ColorStop { time: 0.0 linearRGB: [26.0, 14.0, 3.0] }
+                ColorStop { time: 1.0 linearRGB: [10.0, 2.5, 0.2] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }

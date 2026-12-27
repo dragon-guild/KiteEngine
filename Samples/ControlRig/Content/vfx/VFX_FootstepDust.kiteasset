@@ -26,8 +26,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_smoke_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
-        materialAssetUUID: "7300000000005000002"
         Config {
             name: "Footstep Dust Puff"
             moduleEmission: true
@@ -50,9 +48,16 @@ ParticleEmitter {
             duration: 0.70
             looping: false
             playOnAwake: true
-            burstCount: 12
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000002"
+            Burst {
+                time: 0.0
+                minCount: 10
+                maxCount: 12
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.32, 0.62]
             speed: [1.2, 2.8]
             acceleration: [0, 0, 0]
@@ -78,13 +83,13 @@ ParticleEmitter {
             orientation: "CameraFacing"
             castShadows: false
             softnessDistance: 0.25
-            startColor: [1.75, 1.65, 1.48, 0.62]
-            endColor: [1.35, 1.28, 1.18, 0.0]
+            startColor: [0.78, 0.74, 0.66, 0.55]
+            endColor: [0.68, 0.65, 0.60, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [1.75, 1.65, 1.48] }
-                ColorStop { time: 1.0 linearRGB: [1.35, 1.28, 1.18] }
-                AlphaStop { time: 0.0 alpha: 0.62 }
+                ColorStop { time: 0.0 linearRGB: [0.78, 0.74, 0.66] }
+                ColorStop { time: 1.0 linearRGB: [0.68, 0.65, 0.60] }
+                AlphaStop { time: 0.0 alpha: 0.55 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }

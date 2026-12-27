@@ -19,10 +19,24 @@
 #include <Kite/MaterialGraph.hpp>
 #include <Kite/MaterialGraphSession.hpp>
 #include <Kite/Path.hpp>
+#include <mutex>
 
 namespace Kite {
 
     namespace {
+        struct GraphMaterialResolveCacheEntry {
+            uint64_t SourceGeneration = 0;
+            uint64_t FileWriteRevision = 0;
+            bool IsGraphMaterial = false;
+            bool LoadOk = false;
+            std::string SurfaceType;
+            std::string DiagCode;
+            std::string DiagMessage;
+        };
+
+        std::mutex g_GraphResolveCacheMutex;
+        std::unordered_map<std::string, GraphMaterialResolveCacheEntry> g_GraphResolveCache;
+
         bool DetectGraphMaterialText(const std::string& text) {
             if (text.empty()) return false;
             AssetDocument doc;
@@ -117,45 +131,81 @@ namespace Kite {
         bool isGraphMaterial = false;
         const auto resolved = FileSystem::ResolveAssetPath(PathFromUtf8(resources.MaterialPath));
         const bool existsOnVfs = FileSystem::Exists(resolved);
-        if (existsOnVfs) {
-            isGraphMaterial = DetectGraphMaterialText(FileSystem::ReadTextFile(resolved));
-        }
+        const std::string cacheKey = resolved.lexically_normal().generic_string();
+        if (!existsOnVfs) {
+            std::lock_guard<std::mutex> lock(g_GraphResolveCacheMutex);
+            g_GraphResolveCache.erase(cacheKey);
+        } else {
+            const uint64_t srcGen = FileSystem::GetSourceGeneration();
+            const uint64_t writeRev = FileSystem::GetPathWriteRevision(resolved);
 
-        if (isGraphMaterial) {
-            settings.UseMaterialGraph = true;
-            MaterialGraphDocument graphDoc;
-            MaterialGraphDiagnostic graphDiag;
-            if (!MaterialGraph::Load(resolved, graphDoc, &graphDiag)) {
-                settings.Diagnostics.push_back({
-                    true,
-                    "VFX_MATERIAL_GRAPH_INVALID",
-                    "materialRef",
-                    (graphDiag.Code.empty() ? std::string("MG_PARSE") : graphDiag.Code) + ": " + graphDiag.Message
-                });
+            bool cacheHit = false;
+            GraphMaterialResolveCacheEntry cached;
+            {
+                std::lock_guard<std::mutex> lock(g_GraphResolveCacheMutex);
+                if (const auto it = g_GraphResolveCache.find(cacheKey); it != g_GraphResolveCache.end()) {
+                    if (it->second.SourceGeneration == srcGen && it->second.FileWriteRevision == writeRev) {
+                        cached = it->second;
+                        cacheHit = true;
+                    }
+                }
+            }
+
+            if (!cacheHit) {
+                cached.SourceGeneration = srcGen;
+                cached.FileWriteRevision = writeRev;
+                cached.IsGraphMaterial = DetectGraphMaterialText(FileSystem::ReadTextFile(resolved));
+                if (cached.IsGraphMaterial) {
+                    MaterialGraphDocument graphDoc;
+                    MaterialGraphDiagnostic graphDiag;
+                    if (MaterialGraph::Load(resolved, graphDoc, &graphDiag)) {
+                        cached.LoadOk = true;
+                        cached.SurfaceType = graphDoc.SurfaceType;
+                    } else {
+                        cached.LoadOk = false;
+                        cached.DiagCode = graphDiag.Code.empty() ? std::string("MG_PARSE") : graphDiag.Code;
+                        cached.DiagMessage = graphDiag.Message;
+                    }
+                }
+                std::lock_guard<std::mutex> lock(g_GraphResolveCacheMutex);
+                g_GraphResolveCache[cacheKey] = cached;
+            }
+
+            isGraphMaterial = cached.IsGraphMaterial;
+            if (isGraphMaterial) {
+                settings.UseMaterialGraph = true;
+                if (!cached.LoadOk) {
+                    settings.Diagnostics.push_back({
+                        true,
+                        "VFX_MATERIAL_GRAPH_INVALID",
+                        "materialRef",
+                        cached.DiagCode + ": " + cached.DiagMessage
+                    });
+                    return settings;
+                }
+                if (cached.SurfaceType == "Cutout" || cached.SurfaceType == "AlphaCutout") {
+                    settings.BlendMode = VFXBlendMode::Cutout;
+                    settings.AlphaCutoff = 0.5f;
+                    settings.DepthWrite = true;
+                } else if (cached.SurfaceType == "Additive") {
+                    settings.BlendMode = VFXBlendMode::Additive;
+                    settings.DepthWrite = false;
+                } else if (cached.SurfaceType == "Opaque") {
+                    settings.BlendMode = VFXBlendMode::Cutout;
+                    settings.AlphaCutoff = 0.0f;
+                    settings.DepthWrite = true;
+                } else {
+                    if (config.BlendMode == ParticleBlendMode::PremultipliedAlpha) {
+                        settings.BlendMode = VFXBlendMode::PremultipliedAlpha;
+                    } else if (config.BlendMode == ParticleBlendMode::Multiply) {
+                        settings.BlendMode = VFXBlendMode::Multiply;
+                    } else {
+                        settings.BlendMode = VFXBlendMode::AlphaBlend;
+                    }
+                    settings.DepthWrite = false;
+                }
                 return settings;
             }
-            if (graphDoc.SurfaceType == "Cutout" || graphDoc.SurfaceType == "AlphaCutout") {
-                settings.BlendMode = VFXBlendMode::Cutout;
-                settings.AlphaCutoff = 0.5f;
-                settings.DepthWrite = true;
-            } else if (graphDoc.SurfaceType == "Additive") {
-                settings.BlendMode = VFXBlendMode::Additive;
-                settings.DepthWrite = false;
-            } else if (graphDoc.SurfaceType == "Opaque") {
-                settings.BlendMode = VFXBlendMode::Cutout;
-                settings.AlphaCutoff = 0.0f;
-                settings.DepthWrite = true;
-            } else {
-                if (config.BlendMode == ParticleBlendMode::PremultipliedAlpha) {
-                    settings.BlendMode = VFXBlendMode::PremultipliedAlpha;
-                } else if (config.BlendMode == ParticleBlendMode::Multiply) {
-                    settings.BlendMode = VFXBlendMode::Multiply;
-                } else {
-                    settings.BlendMode = VFXBlendMode::AlphaBlend;
-                }
-                settings.DepthWrite = false;
-            }
-            return settings;
         }
 
         if (materialLoader) {

@@ -26,8 +26,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_flare_core.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_FlareCore.kiteasset"
-        materialAssetUUID: "7300000000005000003"
         Config {
             name: "Explosion Core Flash"
             moduleEmission: true
@@ -50,9 +48,16 @@ ParticleEmitter {
             duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 4
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000003"
+            Burst {
+                time: 0.0
+                minCount: 3
+                maxCount: 4
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.08, 0.16]
             speed: [0.2, 1.0]
             acceleration: [0, 0, 0]
@@ -63,7 +68,7 @@ ParticleEmitter {
             radius: 0.20
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [3.0, 4.2]
+            startSize: [2.6, 3.6]
             endSize: [0.6, 1.0]
             startRotation: [0, 6.28318]
             angularVelocity: [0, 0]
@@ -76,8 +81,8 @@ ParticleEmitter {
             endColor: [1.0, 0.45, 0.08, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [42.0, 26.0, 8.0] }
-                ColorStop { time: 1.0 linearRGB: [12.0, 3.5, 0.4] }
+                ColorStop { time: 0.0 linearRGB: [28.0, 17.0, 5.0] }
+                ColorStop { time: 1.0 linearRGB: [10.0, 2.8, 0.35] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
@@ -98,8 +103,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_fire_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_FireFlipbook.kiteasset"
-        materialAssetUUID: "7300000000005000001"
         Config {
             name: "Explosion Fireball"
             moduleEmission: true
@@ -122,9 +125,16 @@ ParticleEmitter {
             duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 22
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000001"
+            Burst {
+                time: 0.0
+                minCount: 16
+                maxCount: 20
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.45, 0.95]
             speed: [3.5, 10.5]
             acceleration: [0, 0, 0]
@@ -135,8 +145,8 @@ ParticleEmitter {
             radius: 0.35
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [1.8, 2.6]
-            endSize: [4.2, 5.6]
+            startSize: [1.5, 2.3]
+            endSize: [3.6, 4.8]
             startRotation: [0, 6.28318]
             angularVelocity: [-1.2, 1.2]
             textureRows: 4
@@ -150,14 +160,14 @@ ParticleEmitter {
             orientation: "CameraFacing"
             castShadows: false
             softnessDistance: 0.20
-            startColor: [1.0, 0.78, 0.32, 1.0]
+            startColor: [1.0, 0.78, 0.32, 0.95]
             endColor: [1.0, 0.30, 0.04, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [32.0, 14.0, 2.4] }
-                ColorStop { time: 1.0 linearRGB: [10.0, 1.8, 0.12] }
-                AlphaStop { time: 0.0 alpha: 1.0 }
-                AlphaStop { time: 0.55 alpha: 0.85 }
+                ColorStop { time: 0.0 linearRGB: [20.0, 7.5, 1.2] }
+                ColorStop { time: 1.0 linearRGB: [6.5, 1.1, 0.08] }
+                AlphaStop { time: 0.0 alpha: 0.95 }
+                AlphaStop { time: 0.55 alpha: 0.80 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }
@@ -177,8 +187,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_smoke_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
-        materialAssetUUID: "7300000000005000002"
         Config {
             name: "Explosion Smoke Plume"
             moduleEmission: true
@@ -201,9 +209,16 @@ ParticleEmitter {
             duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 28
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000002"
+            Burst {
+                time: 0.0
+                minCount: 20
+                maxCount: 24
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [1.40, 2.80]
             speed: [2.8, 8.2]
             acceleration: [0, 0, 0]
@@ -214,8 +229,8 @@ ParticleEmitter {
             radius: 0.45
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [1.8, 2.8]
-            endSize: [5.8, 8.2]
+            startSize: [1.5, 2.4]
+            endSize: [4.6, 6.6]
             startRotation: [0, 6.28318]
             angularVelocity: [-0.9, 0.9]
             textureRows: 4
@@ -229,14 +244,14 @@ ParticleEmitter {
             orientation: "CameraFacing"
             castShadows: false
             softnessDistance: 0.25
-            startColor: [0.35, 0.32, 0.30, 0.92]
-            endColor: [1.25, 1.20, 1.15, 0.0]
+            startColor: [0.22, 0.20, 0.19, 0.88]
+            endColor: [0.58, 0.56, 0.54, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [0.35, 0.32, 0.30] }
-                ColorStop { time: 1.0 linearRGB: [1.25, 1.20, 1.15] }
-                AlphaStop { time: 0.0 alpha: 0.92 }
-                AlphaStop { time: 0.45 alpha: 0.72 }
+                ColorStop { time: 0.0 linearRGB: [0.22, 0.20, 0.19] }
+                ColorStop { time: 1.0 linearRGB: [0.58, 0.56, 0.54] }
+                AlphaStop { time: 0.0 alpha: 0.88 }
+                AlphaStop { time: 0.45 alpha: 0.65 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
             }
         }
@@ -256,8 +271,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_spark_streak.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_SparkStreak.kiteasset"
-        materialAssetUUID: "7300000000005000004"
         Config {
             name: "Explosion Sparks"
             moduleEmission: true
@@ -280,9 +293,16 @@ ParticleEmitter {
             duration: 3.0
             looping: false
             playOnAwake: true
-            burstCount: 48
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000004"
+            Burst {
+                time: 0.0
+                minCount: 24
+                maxCount: 30
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.40, 1.05]
             speed: [12.0, 30.0]
             acceleration: [0, 0, 0]
@@ -305,7 +325,7 @@ ParticleEmitter {
             endColor: [1.0, 0.25, 0.03, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [36.0, 19.0, 4.5] }
+                ColorStop { time: 0.0 linearRGB: [28.0, 14.0, 3.0] }
                 ColorStop { time: 1.0 linearRGB: [10.0, 2.0, 0.15] }
                 AlphaStop { time: 0.0 alpha: 1.0 }
                 AlphaStop { time: 1.0 alpha: 0.0 }

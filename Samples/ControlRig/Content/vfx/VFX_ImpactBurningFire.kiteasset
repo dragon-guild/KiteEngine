@@ -26,8 +26,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_fire_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_FireFlipbook.kiteasset"
-        materialAssetUUID: "7300000000005000001"
         Config {
             name: "Impact Burning Flames"
             moduleEmission: true
@@ -41,7 +39,7 @@ ParticleEmitter {
             moduleTextureSheet: true
             moduleSubEmitters: false
             maxParticles: 72
-            emissionRate: 14
+            emissionRate: 12
             rateOverDistance: 0
             teleportThreshold: 10
             startDelay: 0
@@ -50,9 +48,16 @@ ParticleEmitter {
             duration: 3.6
             looping: false
             playOnAwake: true
-            burstCount: 4
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000001"
+            Burst {
+                time: 0.0
+                minCount: 4
+                maxCount: 5
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [0.45, 0.85]
             speed: [1.2, 2.8]
             acceleration: [0, 0, 0]
@@ -82,8 +87,8 @@ ParticleEmitter {
             endColor: [1.0, 0.25, 0.04, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [24.0, 9.5, 1.6] }
-                ColorStop { time: 1.0 linearRGB: [7.5, 1.2, 0.10] }
+                ColorStop { time: 0.0 linearRGB: [18.0, 6.8, 1.1] }
+                ColorStop { time: 1.0 linearRGB: [5.5, 0.9, 0.08] }
                 AlphaStop { time: 0.0 alpha: 0.95 }
                 AlphaStop { time: 0.65 alpha: 0.65 }
                 AlphaStop { time: 1.0 alpha: 0.0 }
@@ -105,8 +110,6 @@ ParticleEmitter {
         textureRef: "textures/vfx_smoke_flipbook.png"
         useTexture: true
         useNormalMap: false
-        materialRef: "materials/M_VFX_SmokeSoft.kiteasset"
-        materialAssetUUID: "7300000000005000002"
         Config {
             name: "Impact Burning Smoke"
             moduleEmission: true
@@ -120,7 +123,7 @@ ParticleEmitter {
             moduleTextureSheet: true
             moduleSubEmitters: false
             maxParticles: 72
-            emissionRate: 10
+            emissionRate: 9
             rateOverDistance: 0
             teleportThreshold: 10
             startDelay: 0
@@ -129,9 +132,16 @@ ParticleEmitter {
             duration: 4.2
             looping: false
             playOnAwake: true
-            burstCount: 4
+            burstCount: 0
             burstInterval: 0
-            materialAsset: "7300000000005000002"
+            Burst {
+                time: 0.0
+                minCount: 4
+                maxCount: 5
+                cycles: 1
+                interval: 0.0
+                probability: 1.0
+            }
             lifetime: [1.4, 2.4]
             speed: [1.6, 3.4]
             acceleration: [0, 0, 0]
@@ -142,8 +152,8 @@ ParticleEmitter {
             radius: 0.55
             surfaceOnly: false
             direction: [0, 1, 0]
-            startSize: [1.0, 1.5]
-            endSize: [3.2, 4.8]
+            startSize: [0.95, 1.45]
+            endSize: [2.8, 4.2]
             startRotation: [0, 6.28318]
             angularVelocity: [-0.7, 0.7]
             textureRows: 4
@@ -157,12 +167,12 @@ ParticleEmitter {
             orientation: "CameraFacing"
             castShadows: false
             softnessDistance: 0.25
-            startColor: [0.28, 0.26, 0.25, 0.78]
-            endColor: [0.75, 0.72, 0.68, 0.0]
+            startColor: [0.20, 0.19, 0.18, 0.78]
+            endColor: [0.52, 0.50, 0.48, 0.0]
             useLinearColorGradient: true
             LinearColorGradient {
-                ColorStop { time: 0.0 linearRGB: [0.28, 0.26, 0.25] }
-                ColorStop { time: 1.0 linearRGB: [0.75, 0.72, 0.68] }
+                ColorStop { time: 0.0 linearRGB: [0.20, 0.19, 0.18] }
+                ColorStop { time: 1.0 linearRGB: [0.52, 0.50, 0.48] }
                 AlphaStop { time: 0.0 alpha: 0.0 }
                 AlphaStop { time: 0.15 alpha: 0.78 }
                 AlphaStop { time: 0.65 alpha: 0.52 }
