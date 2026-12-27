@@ -212,7 +212,7 @@ Canvas {
             anchorMax: [0.5, 0.5]
             pivot: [0.5, 0.5]
             anchoredPosition: [0, 0]
-            sizeDelta: [64, 64]
+            sizeDelta: [44, 44]
             color: "#00000000"
             borderWidth: 0
             raycastTarget: false
@@ -223,11 +223,11 @@ Canvas {
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
-                sizeDelta: [48, 48]
+                sizeDelta: [30, 30]
                 color: "#00000000"
-                borderColor: "#0000006E"
+                borderColor: "#00000060"
                 borderWidth: 1
-                cornerRadius: 24
+                cornerRadius: 15
                 raycastTarget: false
             }
 
@@ -237,11 +237,11 @@ Canvas {
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
-                sizeDelta: [44, 44]
+                sizeDelta: [28, 28]
                 color: "#00000000"
                 borderColor: "{targetLocked ? #6EE7FFE6 : #F4F8FFDC}"
-                borderWidth: 2
-                cornerRadius: 22
+                borderWidth: 1.5
+                cornerRadius: 14
                 raycastTarget: false
             }
 
@@ -249,11 +249,10 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [0, -27]
-                sizeDelta: [2, 8]
+                anchoredPosition: [0, -17]
+                sizeDelta: [1.5, 5]
                 color: "#FFFFFFE6"
-                borderColor: "#00000090"
-                borderWidth: 1
+                borderWidth: 0
                 cornerRadius: 1
                 raycastTarget: false
             }
@@ -262,11 +261,10 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [0, 27]
-                sizeDelta: [2, 8]
+                anchoredPosition: [0, 17]
+                sizeDelta: [1.5, 5]
                 color: "#FFFFFFE6"
-                borderColor: "#00000090"
-                borderWidth: 1
+                borderWidth: 0
                 cornerRadius: 1
                 raycastTarget: false
             }
@@ -275,11 +273,10 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [-27, 0]
-                sizeDelta: [8, 2]
+                anchoredPosition: [-17, 0]
+                sizeDelta: [5, 1.5]
                 color: "#FFFFFFE6"
-                borderColor: "#00000090"
-                borderWidth: 1
+                borderWidth: 0
                 cornerRadius: 1
                 raycastTarget: false
             }
@@ -288,11 +285,10 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [27, 0]
-                sizeDelta: [8, 2]
+                anchoredPosition: [17, 0]
+                sizeDelta: [5, 1.5]
                 color: "#FFFFFFE6"
-                borderColor: "#00000090"
-                borderWidth: 1
+                borderWidth: 0
                 cornerRadius: 1
                 raycastTarget: false
             }
@@ -303,11 +299,10 @@ Canvas {
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
-                sizeDelta: [4, 4]
+                sizeDelta: [3, 3]
                 color: "#FFFFFFF2"
-                borderColor: "#000000A8"
-                borderWidth: 1
-                cornerRadius: 2
+                borderWidth: 0
+                cornerRadius: 1.5
                 raycastTarget: false
             }
         }
@@ -319,7 +314,7 @@ Canvas {
             anchorMax: [0.5, 0.5]
             pivot: [0.5, 0.5]
             anchoredPosition: [0, 0]
-            sizeDelta: [44, 44]
+            sizeDelta: [30, 30]
             color: "#00000000"
             borderWidth: 0
             raycastTarget: false
@@ -331,10 +326,10 @@ Canvas {
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
-                sizeDelta: [38, 38]
+                sizeDelta: [24, 24]
                 startAngle: -90
                 endAngle: 270
-                thickness: 2.5
+                thickness: 2
                 value: "{reloadProgress ?? 1.0}"
                 color: "#FF982EE8"
                 trackColor: "#00000055"
@@ -347,11 +342,11 @@ Canvas {
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
-                sizeDelta: [30, 30]
+                sizeDelta: [18, 18]
                 color: "#00000000"
-                borderColor: "#00000078"
+                borderColor: "#00000068"
                 borderWidth: 1
-                cornerRadius: 15
+                cornerRadius: 9
                 raycastTarget: false
             }
 
@@ -361,11 +356,11 @@ Canvas {
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
-                sizeDelta: [26, 26]
+                sizeDelta: [16, 16]
                 color: "#00000000"
                 borderColor: "{gunReloading ? #FF9230E8 : #3BF26CE8}"
-                borderWidth: 2
-                cornerRadius: 13
+                borderWidth: 1.5
+                cornerRadius: 8
                 raycastTarget: false
             }
 
@@ -375,11 +370,10 @@ Canvas {
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
-                sizeDelta: [4, 4]
+                sizeDelta: [3, 3]
                 color: "{gunReloading ? #FFA64DFF : #66FF8EFF}"
-                borderColor: "#000000A0"
-                borderWidth: 1
-                cornerRadius: 2
+                borderWidth: 0
+                cornerRadius: 1.5
                 raycastTarget: false
             }
 
@@ -387,8 +381,8 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [0, -16]
-                sizeDelta: [2, 5]
+                anchoredPosition: [0, -10]
+                sizeDelta: [1.5, 3.5]
                 color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
                 borderWidth: 0
                 raycastTarget: false
@@ -398,8 +392,8 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [0, 16]
-                sizeDelta: [2, 5]
+                anchoredPosition: [0, 10]
+                sizeDelta: [1.5, 3.5]
                 color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
                 borderWidth: 0
                 raycastTarget: false
@@ -409,8 +403,8 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [-16, 0]
-                sizeDelta: [5, 2]
+                anchoredPosition: [-10, 0]
+                sizeDelta: [3.5, 1.5]
                 color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
                 borderWidth: 0
                 raycastTarget: false
@@ -420,8 +414,8 @@ Canvas {
                 anchorMin: [0.5, 0.5]
                 anchorMax: [0.5, 0.5]
                 pivot: [0.5, 0.5]
-                anchoredPosition: [16, 0]
-                sizeDelta: [5, 2]
+                anchoredPosition: [10, 0]
+                sizeDelta: [3.5, 1.5]
                 color: "{gunReloading ? #FF9230CC : #3BF26CCC}"
                 borderWidth: 0
                 raycastTarget: false
@@ -433,13 +427,24 @@ Canvas {
             anchorMin: [0.5, 0.5]
             anchorMax: [0.5, 0.5]
             pivot: [0.5, 0]
-            anchoredPosition: [0, 38]
-            sizeDelta: [176, 24]
-            color: "#0A0D1268"
-            borderColor: "#FFFFFF1A"
-            borderWidth: 1
-            cornerRadius: 4
+            anchoredPosition: [0, 24]
+            sizeDelta: [160, 20]
+            color: "#00000000"
+            borderWidth: 0
             raycastTarget: false
+
+            Text {
+                id: "wt_range_text_shadow"
+                anchorMin: [0.5, 0.5]
+                anchorMax: [0.5, 0.5]
+                pivot: [0.5, 0.5]
+                anchoredPosition: [1, 1]
+                text: "{rangeText ?? --- m}   {reloadText ?? READY}"
+                fontSize: 11
+                color: "#000000B8"
+                autoSize: true
+                raycastTarget: false
+            }
 
             Text {
                 id: "wt_range_text"
@@ -448,8 +453,8 @@ Canvas {
                 pivot: [0.5, 0.5]
                 anchoredPosition: [0, 0]
                 text: "{rangeText ?? --- m}   {reloadText ?? READY}"
-                fontSize: 12
-                color: "{gunReloading ? #FFB35CF0 : #E8F2ECE6}"
+                fontSize: 11
+                color: "{gunReloading ? #FFB35CF5 : #F2F7F4F0}"
                 autoSize: true
                 raycastTarget: false
             }
