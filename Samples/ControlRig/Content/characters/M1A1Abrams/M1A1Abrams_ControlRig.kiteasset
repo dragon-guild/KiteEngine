@@ -1,0 +1,3307 @@
+# KiteFileIdentity: 1 7300000000002000110
+AnimationRigGraph {
+    version: 2
+    id: "rig-m1a1-abrams-v1"
+    name: "M1A1Abrams_ControlRig"
+    skeletonRef: "characters/M1A1Abrams/M1A1Abrams_Skeleton.kiteasset"
+    signature: "d94089a20532b5de"
+
+    RigControl {
+        name: "cog_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 107.440765]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 120
+        shapeColor: [0.98, 0.62, 0.18, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "turret_ctrl"
+        parentName: "cog_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [49.6232224, -0.942470551, 45.1240387]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 110
+        shapeColor: [0.18, 0.88, 0.96, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "gun_ctrl"
+        parentName: "turret_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [132.815933, -6.56042862, 36.8026733]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 3
+        shapeScale: 45
+        shapeColor: [0.96, 0.88, 0.2, 1]
+        visible: true
+    }
+
+    RigControl {
+        name: "gun_recoil_ctrl"
+        parentName: "gun_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [267.879669, 0, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 24
+        shapeColor: [0.96, 0.88, 0.2, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "mg_ctrl"
+        parentName: "turret_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-15.5197868, -48.6911507, 131.142227]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 3
+        shapeScale: 22
+        shapeColor: [0.18, 0.88, 0.96, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_susp_02_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [237.815826, 143.359024, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_susp_03_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [148.290649, 143.35907, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_susp_04_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [73.134613, 143.35907, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_susp_05_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-1.93936157, 143.359009, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_susp_06_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-74.8719406, 143.359161, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_susp_07_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-149.51149, 143.359177, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_susp_08_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-225.670029, 143.359177, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_susp_02_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [220.238113, -143.359055, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_susp_03_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [133.537827, -143.359085, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_susp_04_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [53.8106308, -143.35907, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_susp_05_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-21.2633057, -143.35907, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_susp_06_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-96.4817505, -143.359039, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_susp_07_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-172.428894, -143.359009, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_susp_08_ctrl"
+        parentName: "root_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-244.993958, -143.358932, 0]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 1
+        shapeScale: 28
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_01_ctrl"
+        parentName: "cog_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [336.110474, 143.359024, -20.7059555]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_02_ctrl"
+        parentName: "lf_wheel_02_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115326]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_03_ctrl"
+        parentName: "lf_wheel_03_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115479]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_04_ctrl"
+        parentName: "lf_wheel_04_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115479]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_05_ctrl"
+        parentName: "lf_wheel_05_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115326]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_06_ctrl"
+        parentName: "lf_wheel_06_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115631]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_07_ctrl"
+        parentName: "lf_wheel_07_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115173]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_08_ctrl"
+        parentName: "lf_wheel_08_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115479]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "lf_wheel_09_ctrl"
+        parentName: "cog_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-307.006958, 140.988831, -18.8165131]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.2, 0.92, 0.36, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_01_ctrl"
+        parentName: "cog_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [336.110291, -143.35907, -20.7058868]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_02_ctrl"
+        parentName: "rt_wheel_02_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115479]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_03_ctrl"
+        parentName: "rt_wheel_03_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115326]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_04_ctrl"
+        parentName: "rt_wheel_04_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2114716]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_05_ctrl"
+        parentName: "rt_wheel_05_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115326]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_06_ctrl"
+        parentName: "rt_wheel_06_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115326]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_07_ctrl"
+        parentName: "rt_wheel_07_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115326]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_08_ctrl"
+        parentName: "rt_wheel_08_track_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [0, 0, 40.2115173]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigControl {
+        name: "rt_wheel_09_ctrl"
+        parentName: "cog_jnt"
+        parentSpace: 1
+        valueType: 0
+        offsetPos: [-307.006958, -141.050339, -18.8165131]
+        offsetRot: [0, 0, 0, 1]
+        offsetScale: [1, 1, 1]
+        defaultPos: [0, 0, 0]
+        defaultRot: [0, 0, 0, 1]
+        defaultScale: [1, 1, 1]
+        defaultScalar: 0
+        defaultBool: false
+        clampTrans: false
+        minTrans: [-100, -100, -100]
+        maxTrans: [100, 100, 100]
+        clampRot: false
+        minRotDeg: [-180, -180, -180]
+        maxRotDeg: [180, 180, 180]
+        clampScale: false
+        minScale: [0.01, 0.01, 0.01]
+        maxScale: [10, 10, 10]
+        clampScalar: false
+        minScalar: 0
+        maxScalar: 1
+        shape: 0
+        shapeScale: 35
+        shapeColor: [0.96, 0.24, 0.24, 1]
+        visible: false
+    }
+
+    RigNode {
+        id: "hull_cog_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "cog_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+    }
+
+    RigNode {
+        id: "hull_cog_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "cog_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "hull_cog_g"
+    }
+
+    RigNode {
+        id: "turret_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "turret_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "hull_cog_p"
+    }
+
+    RigNode {
+        id: "turret_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "turret_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "turret_g"
+    }
+
+    RigNode {
+        id: "gun_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "gun_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "turret_p"
+    }
+
+    RigNode {
+        id: "gun_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "gun_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "gun_g"
+    }
+
+    RigNode {
+        id: "gun_recoil_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "gun_recoil_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "gun_p"
+    }
+
+    RigNode {
+        id: "gun_recoil_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "gun_1_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "gun_recoil_g"
+    }
+
+    RigNode {
+        id: "mg_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "mg_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "gun_recoil_p"
+    }
+
+    RigNode {
+        id: "mg_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "mg_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "mg_g"
+    }
+
+    RigNode {
+        id: "susp_lf_2_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_susp_02_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "mg_p"
+    }
+
+    RigNode {
+        id: "susp_lf_2_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_02_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_2_g"
+    }
+
+    RigNode {
+        id: "susp_lf_3_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_susp_03_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_2_p"
+    }
+
+    RigNode {
+        id: "susp_lf_3_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_03_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_3_g"
+    }
+
+    RigNode {
+        id: "susp_lf_4_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_susp_04_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_3_p"
+    }
+
+    RigNode {
+        id: "susp_lf_4_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_04_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_4_g"
+    }
+
+    RigNode {
+        id: "susp_lf_5_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_susp_05_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_4_p"
+    }
+
+    RigNode {
+        id: "susp_lf_5_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_05_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_5_g"
+    }
+
+    RigNode {
+        id: "susp_lf_6_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_susp_06_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_5_p"
+    }
+
+    RigNode {
+        id: "susp_lf_6_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_06_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_6_g"
+    }
+
+    RigNode {
+        id: "susp_lf_7_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_susp_07_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_6_p"
+    }
+
+    RigNode {
+        id: "susp_lf_7_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_07_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_7_g"
+    }
+
+    RigNode {
+        id: "susp_lf_8_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_susp_08_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_7_p"
+    }
+
+    RigNode {
+        id: "susp_lf_8_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_08_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_8_g"
+    }
+
+    RigNode {
+        id: "susp_rt_2_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_susp_02_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_lf_8_p"
+    }
+
+    RigNode {
+        id: "susp_rt_2_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_02_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_2_g"
+    }
+
+    RigNode {
+        id: "susp_rt_3_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_susp_03_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_2_p"
+    }
+
+    RigNode {
+        id: "susp_rt_3_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_03_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_3_g"
+    }
+
+    RigNode {
+        id: "susp_rt_4_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_susp_04_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_3_p"
+    }
+
+    RigNode {
+        id: "susp_rt_4_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_04_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_4_g"
+    }
+
+    RigNode {
+        id: "susp_rt_5_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_susp_05_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_4_p"
+    }
+
+    RigNode {
+        id: "susp_rt_5_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_05_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_5_g"
+    }
+
+    RigNode {
+        id: "susp_rt_6_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_susp_06_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_5_p"
+    }
+
+    RigNode {
+        id: "susp_rt_6_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_06_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_6_g"
+    }
+
+    RigNode {
+        id: "susp_rt_7_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_susp_07_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_6_p"
+    }
+
+    RigNode {
+        id: "susp_rt_7_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_07_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_7_g"
+    }
+
+    RigNode {
+        id: "susp_rt_8_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_susp_08_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_7_p"
+    }
+
+    RigNode {
+        id: "susp_rt_8_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_08_track_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_8_g"
+    }
+
+    RigNode {
+        id: "whl_lf_1_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_01_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "susp_rt_8_p"
+    }
+
+    RigNode {
+        id: "whl_lf_1_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_01_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_1_g"
+    }
+
+    RigNode {
+        id: "whl_lf_2_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_02_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_1_p"
+    }
+
+    RigNode {
+        id: "whl_lf_2_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_02_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_2_g"
+    }
+
+    RigNode {
+        id: "whl_lf_3_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_03_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_2_p"
+    }
+
+    RigNode {
+        id: "whl_lf_3_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_03_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_3_g"
+    }
+
+    RigNode {
+        id: "whl_lf_4_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_04_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_3_p"
+    }
+
+    RigNode {
+        id: "whl_lf_4_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_04_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_4_g"
+    }
+
+    RigNode {
+        id: "whl_lf_5_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_05_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_4_p"
+    }
+
+    RigNode {
+        id: "whl_lf_5_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_05_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_5_g"
+    }
+
+    RigNode {
+        id: "whl_lf_6_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_06_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_5_p"
+    }
+
+    RigNode {
+        id: "whl_lf_6_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_06_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_6_g"
+    }
+
+    RigNode {
+        id: "whl_lf_7_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_07_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_6_p"
+    }
+
+    RigNode {
+        id: "whl_lf_7_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_07_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_7_g"
+    }
+
+    RigNode {
+        id: "whl_lf_8_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_08_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_7_p"
+    }
+
+    RigNode {
+        id: "whl_lf_8_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_08_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_8_g"
+    }
+
+    RigNode {
+        id: "whl_lf_9_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "lf_wheel_09_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_8_p"
+    }
+
+    RigNode {
+        id: "whl_lf_9_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "lf_wheel_09_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_9_g"
+    }
+
+    RigNode {
+        id: "whl_rt_1_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_01_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_lf_9_p"
+    }
+
+    RigNode {
+        id: "whl_rt_1_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_01_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_1_g"
+    }
+
+    RigNode {
+        id: "whl_rt_2_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_02_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_1_p"
+    }
+
+    RigNode {
+        id: "whl_rt_2_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_02_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_2_g"
+    }
+
+    RigNode {
+        id: "whl_rt_3_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_03_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_2_p"
+    }
+
+    RigNode {
+        id: "whl_rt_3_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_03_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_3_g"
+    }
+
+    RigNode {
+        id: "whl_rt_4_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_04_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_3_p"
+    }
+
+    RigNode {
+        id: "whl_rt_4_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_04_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_4_g"
+    }
+
+    RigNode {
+        id: "whl_rt_5_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_05_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_4_p"
+    }
+
+    RigNode {
+        id: "whl_rt_5_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_05_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_5_g"
+    }
+
+    RigNode {
+        id: "whl_rt_6_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_06_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_5_p"
+    }
+
+    RigNode {
+        id: "whl_rt_6_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_06_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_6_g"
+    }
+
+    RigNode {
+        id: "whl_rt_7_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_07_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_6_p"
+    }
+
+    RigNode {
+        id: "whl_rt_7_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_07_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_7_g"
+    }
+
+    RigNode {
+        id: "whl_rt_8_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_08_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_7_p"
+    }
+
+    RigNode {
+        id: "whl_rt_8_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_08_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_8_g"
+    }
+
+    RigNode {
+        id: "whl_rt_9_g"
+        opCode: "GetControl"
+        mathOp: 0
+        controlName: "rt_wheel_09_ctrl"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_8_p"
+    }
+
+    RigNode {
+        id: "whl_rt_9_p"
+        opCode: "ParentConstraint"
+        mathOp: 0
+        primaryBone: "rt_wheel_09_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 2
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_9_g"
+    }
+
+    RigNode {
+        id: "ant_sp_lf_1"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "lf_antenna_2_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.22
+        coneAngleDegrees: 45
+        springStiffness: 560
+        springDamping: 19
+        iterations: 0
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "whl_rt_9_p"
+    }
+
+    RigNode {
+        id: "ant_aim_lf_1"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "lf_antenna_1_jnt"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-2.76784841e-11, -4.71447424e-07, 1]
+        vecC: [0, -1, -4.71447424e-07]
+        quatA: [0.707106948, 0, 0, 0.707106615]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_sp_lf_1"
+    }
+
+    RigNode {
+        id: "ant_sp_lf_2"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "lf_antenna_3_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.22
+        coneAngleDegrees: 45
+        springStiffness: 450
+        springDamping: 16
+        iterations: 1
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_aim_lf_1"
+    }
+
+    RigNode {
+        id: "ant_aim_lf_2"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "lf_antenna_2_jnt"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-8.58937213e-07, 4.29478514e-07, 1]
+        vecC: [0, -1, 4.29478514e-07]
+        quatA: [0.707106629, 0, 0, 0.707106933]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_sp_lf_2"
+    }
+
+    RigNode {
+        id: "ant_sp_lf_3"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "lf_antenna_4_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.22
+        coneAngleDegrees: 45
+        springStiffness: 340
+        springDamping: 13
+        iterations: 2
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_aim_lf_2"
+    }
+
+    RigNode {
+        id: "ant_aim_lf_3"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "lf_antenna_3_jnt"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1.28842226e-06, 2.1474131e-07, 1]
+        vecC: [0, -1, 2.1474131e-07]
+        quatA: [0.707106705, 0, 0, 0.707106857]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_sp_lf_3"
+    }
+
+    RigNode {
+        id: "ant_sp_rt_1"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "rt_antenna_2_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.22
+        coneAngleDegrees: 45
+        springStiffness: 560
+        springDamping: 19
+        iterations: 3
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_aim_lf_3"
+    }
+
+    RigNode {
+        id: "ant_aim_rt_1"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "rt_antenna_1_jnt"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-2.76797341e-11, -4.7144645e-07, 1]
+        vecC: [0, -1, -4.7144645e-07]
+        quatA: [0.707106948, 0, 0, 0.707106615]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_sp_rt_1"
+    }
+
+    RigNode {
+        id: "ant_sp_rt_2"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "rt_antenna_3_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.22
+        coneAngleDegrees: 45
+        springStiffness: 450
+        springDamping: 16
+        iterations: 4
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_aim_rt_1"
+    }
+
+    RigNode {
+        id: "ant_aim_rt_2"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "rt_antenna_2_jnt"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-8.58937213e-07, 4.29479434e-07, 1]
+        vecC: [0, -1, 4.29479434e-07]
+        quatA: [0.707106629, 0, 0, 0.707106933]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_sp_rt_2"
+    }
+
+    RigNode {
+        id: "ant_sp_rt_3"
+        opCode: "SpringStep"
+        mathOp: 0
+        primaryBone: "rt_antenna_4_jnt"
+        weight: 1
+        scalarA: 1
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 0.22
+        coneAngleDegrees: 45
+        springStiffness: 340
+        springDamping: 13
+        iterations: 5
+        vecA: [0, 0, 0]
+        vecB: [0, 1, 0]
+        vecC: [0, 0, 0]
+        quatA: [0, 0, 0, 1]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_aim_rt_2"
+    }
+
+    RigNode {
+        id: "ant_aim_rt_3"
+        opCode: "AimConstraint"
+        mathOp: 0
+        primaryBone: "rt_antenna_3_jnt"
+        weight: 1
+        scalarA: 0
+        scalarB: 1
+        scalarC: 0
+        scalarD: 1
+        clampMin: 0
+        clampMax: 1
+        coneAngleDegrees: 45
+        springStiffness: 120
+        springDamping: 14
+        iterations: 8
+        vecA: [0, 0, 0]
+        vecB: [-1.28842226e-06, 2.14742231e-07, 1]
+        vecC: [0, -1, 2.14742231e-07]
+        quatA: [0.707106705, 0, 0, 0.707106857]
+        quatB: [0, 0, 0, 1]
+        inputCount: 1
+        input_0: "ant_sp_rt_3"
+    }
+
+    RigPosePreset {
+        name: "Default"
+    }
+}

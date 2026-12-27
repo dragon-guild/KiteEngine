@@ -1,0 +1,56 @@
+# KiteFileIdentity: 1 7300000000002000111
+AnimatorController {
+    id: "anim-m1a1-abrams-ctrl-v1"
+    name: "M1A1Abrams_Controller"
+    version: 1
+    skeletonRef: "characters/M1A1Abrams/M1A1Abrams_Skeleton.kiteasset"
+    signature: "d94089a20532b5de"
+    entryStateId: "st_idle"
+
+    State {
+        id: "st_idle"
+        name: "Idle"
+        nodeType: "BindPose"
+        speedMultiplier: 1
+        loop: true
+        graphPosition: [240, 160]
+    }
+
+    PoseGraphNode {
+        id: "n_bind"
+        name: "BindPose"
+        nodeType: "BindPose"
+        targetRef: ""
+        graphPosition: [160, 320]
+    }
+
+    PoseGraphNode {
+        id: "n_rig"
+        name: "AbramsControlRig"
+        nodeType: "ExecuteRigGraph"
+        targetRef: "characters/M1A1Abrams/M1A1Abrams_ControlRig.kiteasset"
+        graphPosition: [440, 320]
+    }
+
+    PoseGraphNode {
+        id: "n_out"
+        name: "OutputPose"
+        nodeType: "OutputPose"
+        targetRef: ""
+        graphPosition: [740, 320]
+    }
+
+    PoseGraphLink {
+        id: "l_bind_to_rig"
+        fromNodeId: "n_bind"
+        toNodeId: "n_rig"
+        inputPin: "Input"
+    }
+
+    PoseGraphLink {
+        id: "l_rig_to_out"
+        fromNodeId: "n_rig"
+        toNodeId: "n_out"
+        inputPin: "Input"
+    }
+}
