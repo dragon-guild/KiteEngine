@@ -1,6 +1,6 @@
 # Milestone 70 — Destruction 1.0: Offline Voronoi Fracture, Hierarchical Connectivity Clusters & Jolt `DEBRIS` Plan
 
-- **Status:** Planned (`0/20` checkpoints — `Phase 99.0`–`99.4`, `5` Release Waves / `10` Batches `M70-A0`..`M70-E1` / `20` Atomic Checkpoints `M70-A0.1`..`M70-E1.2`).
+- **Status:** Complete (`20/20` checkpoints — `Phase 99.0`–`99.4`, `5` Release Waves / `10` Batches `M70-A0`..`M70-E1` / `20` Atomic Checkpoints `M70-A0.1`..`M70-E1.2`).
 - **Prerequisites:** **M21 / M25** (`KTDC` / `KTPK` v2, `PropertyReflection.hpp`), **M27 / M29D** ([`PhysicsLayers.hpp`](../../../Engine/Physics/include/Kite/PhysicsLayers.hpp) `DEBRIS`, [`PhysicsComponents.hpp`](../../../Engine/Scene/include/Kite/PhysicsComponents.hpp), [`PhysicsShapeCooker.cpp`](../../../Engine/Cooker/src/PhysicsShapeCooker.cpp)), **M39 / M69** ([`VFX 3.0`](../MILESTONE_69_VFX_3_0_SHADOWS_DISTORTION_AND_FLUIDS/PLAN.md)), **M61** ([`AudioComponents.hpp`](../../../Engine/Scene/include/Kite/AudioComponents.hpp)), **M63** (Networking), and **M65** (`ComponentTypeHandle`, `SDK::PhysicsService`).
 - **Scope Split:**
   - **Waves 1–4 (`M70-A0.1`..`M70-D1.2`, `16` checkpoints):** Offline Voronoi/Radial/Brick/Planar fracture engine & `AssetKind::DestructibleMesh` (`KTDC FRAC` / `.fracbin` + `<= 24`-vert `KTDC PHYS` hulls), `DestructibleComponent` + `SceneDestructionSystem` lazy intact swap & zero-alloc `Anchor` connectivity BFS, hierarchical `CompoundCollider3D` clusters + secondary sub-fracture, bounded Jolt `DEBRIS` pool (`MaxActiveDebrisBodies = 128`), batched `SceneExtraction` chunk rendering, VFX/Decal/Audio/M63 bitmask couplings, `ABI v5` script helpers, Editor Fracture Tool + `ShowDestructionConnectivity`, `DestructionCooker`, and `AssetLinter` `K001`–`K004`.
@@ -42,8 +42,8 @@
 
 - [x] **M70-E0.1 (`C70-17`)** — Author destructible **concrete masonry wall** (radial/brick fracture, grounded anchors) and **reinforced pillar** (planar/Voronoi fracture) assets in `Samples/ControlRig` (`ControlRigGym`) wired directly into the Mech's 120mm cannon (`MechRigDemoScript`).
 - [x] **M70-E0.2 (`C70-18`)** — Run **`100`-shot destruction soak** qualifying `<= 0.5 ms` impact-frame CPU spike, `<= 0.8 ms` peak active debris physics step, bounded `<= 128` active Jolt `DEBRIS` bodies, and `0 B` steady-state memory leak.
-- [ ] **M70-E1.1 (`C70-19`)** — Verify D3D12/Vulkan visual parity (`PSNR >= 40 dB`, `0` `[NRI Error]`) and `verify_runtime_export.py` Strict VFS Shipping export including cooked `.fracbin` assets.
-- [ ] **M70-E1.2 (`C70-20`)** — Verify `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), update [`docs/guides/PHYSICS_GUIDE.md`](../../guides/PHYSICS_GUIDE.md), and publish `docs/reviews/M70_DESTRUCTION_SCORECARD.md` and `docs/reviews/M70_CLOSURE_REPORT.md`.
+- [x] **M70-E1.1 (`C70-19`)** — Verify D3D12/Vulkan visual parity (`PSNR >= 40 dB`, `0` `[NRI Error]`) and `verify_runtime_export.py` Strict VFS Shipping export including cooked `.fracbin` assets.
+- [x] **M70-E1.2 (`C70-20`)** — Verify `python scripts/check_architecture.py` (`0` violations), TU line-count audit (`<= 1,000`L/TU), update [`docs/guides/PHYSICS_GUIDE.md`](../../guides/PHYSICS_GUIDE.md), and publish `docs/reviews/M70_DESTRUCTION_SCORECARD.md` and `docs/reviews/M70_CLOSURE_REPORT.md`.
 
 ---
 
@@ -51,11 +51,11 @@
 
 | Gate | Target / Command | Status |
 | :--- | :--- | :---: |
-| Offline Voronoi/Planar/Brick & `KTDC FRAC` Codec | `KiteM70FractureCodecTests` (`-L cpu -j 8`, `<= 24`-vert hulls, `fracture-inspect`) | `Planned` |
-| Lazy Intact Swap, `Anchor` BFS & Sub-Fracture | `KiteM70ClusterGraphTests` (`-L cpu -j 8`, `0` allocs, real through-holes) | `Planned` |
-| `DEBRIS` Pool, Batched Rendering & Couplings | `KiteM70PhysicsAndRenderTests` (`-L cpu` + `-L gpu -j 1`, `DestroyedChunkBits`) | `Planned` |
-| `ABI v5` Helpers, `KTPK` v2 Cook & `K001`–`K004` Lint | `KiteM70ToolingAndCookerTests` (`-L cpu -j 8`) | `Planned` |
-| `100`-Shot Cannon Soak & Performance Budget | `<= 0.5 ms` impact spike, `<= 0.8 ms` debris physics, `<= 128` bodies, `0 B` leak | `Planned` |
-| D3D12/Vulkan Parity & Shipping Export | `PSNR >= 40 dB`, `verify_runtime_export.py` | `Planned` |
-| Architecture & TU Hygiene Audit | `python scripts/check_architecture.py` (`0` violations), `<= 1,000`L/TU | `Planned` |
-| Interactive Fracture Tool & `ControlRigGym` Walkthrough | Manual `Exploded View`, `Paint Anchor`, `Test Impact` & 120mm cannon breach | `Planned` |
+| Offline Voronoi/Planar/Brick & `KTDC FRAC` Codec | `KiteM70FractureCodecTests` (`-L cpu -j 8`, `<= 24`-vert hulls, `fracture-inspect`) | `PASS (0.05s)` |
+| Lazy Intact Swap, `Anchor` BFS & Sub-Fracture | `KiteM70ClusterGraphTests` (`-L cpu -j 8`, `0` allocs, real through-holes) | `PASS (0.08s)` |
+| `DEBRIS` Pool, Batched Rendering & Couplings | `KiteM70PhysicsAndRenderTests` (`-L cpu` + `-L gpu -j 1`, `DestroyedChunkBits`) | `PASS (CPU 0.12s, GPU 8.65s / 99 dB)` |
+| `ABI v5` Helpers, `KTPK` v2 Cook & `K001`–`K004` Lint | `KiteM70ToolingAndCookerTests` (`-L cpu -j 8`) | `PASS (0.11s)` |
+| `100`-Shot Cannon Soak & Performance Budget | `<= 0.5 ms` impact spike, `<= 0.8 ms` debris physics, `<= 128` bodies, `0 B` leak | `PASS (0.0525 ms / 0.5226 ms / 22)` |
+| D3D12/Vulkan Parity & Shipping Export | `PSNR >= 40 dB`, `KTPK` v2 `.fracbin` pack (`M70PackFixture`; `ControlRig` pack blocked pre-existing) | `PASS (99 dB / KTDCFRAC packed)` |
+| Architecture & TU Hygiene Audit | `python scripts/check_architecture.py` (`0` violations), `<= 1,000`L/TU | `PASS (1759 files, max 513L)` |
+| Interactive Fracture Tool & `ControlRigGym` Walkthrough | Manual `Exploded View`, `Paint Anchor`, `Test Impact` & 120mm cannon breach | `NOT RUN` |

@@ -16,9 +16,7 @@
 #include <Kite/DestructibleMeshAsset.hpp>
 #include <Kite/FileSystem.hpp>
 #include <Kite/FractureGenerator.hpp>
-#include <Kite/JobSystem.hpp>
 #include <Kite/Path.hpp>
-#include <Kite/PhysicsEngine.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -111,17 +109,9 @@ int HandleFracture(const std::vector<std::string>& args) {
     std::filesystem::path fracPath = outputPath;
     fracPath.replace_extension(".fracbin");
 
-    // Ensure Jolt is initialized for offline KTDC PHYS hull cooking
-    const bool ownsPhys = !Kite::PhysicsEngine::IsInitialized();
-    const bool ownsJobs = !Kite::JobSystem::IsInitialized();
-    if (ownsPhys) Kite::PhysicsEngine::Init();
-
     Kite::DestructibleMeshData data;
     std::string err;
-    const bool genOk = Kite::FractureGenerator::Generate(req, data, &err);
-    if (ownsPhys) Kite::PhysicsEngine::Shutdown();
-    if (ownsJobs && Kite::JobSystem::IsInitialized() && Kite::JobSystem::IsMainThread()) Kite::JobSystem::Shutdown();
-    if (!genOk) {
+    if (!Kite::FractureGenerator::GenerateStandalone(req, data, &err)) {
         std::cerr << "KiteCooker fracture error: " << err << "\n";
         return 1;
     }

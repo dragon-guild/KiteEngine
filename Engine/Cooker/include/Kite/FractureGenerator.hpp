@@ -48,6 +48,9 @@ namespace Kite {
         static bool Generate(const FractureRequest& request,
                              DestructibleMeshData& outData,
                              std::string* outError = nullptr);
+        static bool GenerateStandalone(const FractureRequest& request,
+                                       DestructibleMeshData& outData,
+                                       std::string* outError = nullptr);
     };
 
 } // namespace Kite

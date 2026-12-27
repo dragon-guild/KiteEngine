@@ -335,3 +335,51 @@ Available `PhysicsWorldScalePreset` capacity budgets:
 
 - **`PhysicsShapeCooker` ([`Engine/Cooker/src/PhysicsShapeCooker.cpp`](../../Engine/Cooker/src/PhysicsShapeCooker.cpp)):** pre-cooks `Mesh` and `ConvexHull` payloads into `KTDC PHYS` binary products (`ComputePhysicsShapeProductKey`, `CookShapeBinary`) referenced via `CookedShapePath`.
 - **`PhysicsShapeCache` ([`Engine/Physics/include/Kite/PhysicsShapeCache.hpp`](../../Engine/Physics/include/Kite/PhysicsShapeCache.hpp)):** deduplicates runtime Jolt shapes up to `MaxCachedShapes = 4096`.
+
+---
+
+## Destruction 1.0 (M70: Offline Voronoi Fracture, Connectivity Clusters & Jolt `DEBRIS`)
+
+Destruction 1.0 implements Option 3 (Chaos/Blast-style): zero runtime CSG/hull cooking and zero undamaged overhead (`1` static mesh draw + `1` static collider until first qualifying impact).
+
+### Offline Fracture CLI (`KiteCooker`)
+
+```bash
+KiteCooker fracture --name DEST_ConcreteWall --mode brick --brick-grid 6,6,1 --box 6,3.5,0.5 \
+  --anchor-height 0.65 --exterior-material materials/ProtoGrid_Floor.kiteasset \
+  --interior-material materials/Dark_Metal_Inst_Base.kiteasset \
+  --output Samples/ControlRig/Content/destruction/DEST_ConcreteWall.kiteasset
+
+KiteCooker fracture-inspect --input Samples/ControlRig/Content/destruction/DEST_ConcreteWall.kiteasset --format json
+```
+
+Supported fracture modes: `uniform` (`VoronoiUniform`), `radial` (`VoronoiRadial`), `brick` (`BrickMasonry`), and `planar` (`PlanarSlice`). Output consists of a text `.kiteasset` (`AssetKind::DestructibleMesh`) and a sibling LZ4-sectioned `.fracbin` (`KTDCFRAC` v1: `CHNK`, `GEOM`, `HULL`, `GRPH`) with pre-cooked `<= 24`-vertex `KTDC PHYS` convex hulls and planar-projected interior cut-face UVs (`MaterialSlot = 1`).
+
+### `DestructibleComponent` YAML Keys
+
+- `DestructibleAssetPath`: relative path to `.kiteasset` (`AssetKind::DestructibleMesh`).
+- `DamageScale` (`1.0`), `ThresholdL0` (`25.0`), `ThresholdL1` (`45.0`), `ThresholdL2` (`15.0`), `ImpulseToDamageScale` (`0.05`).
+- `SpawnDebrisFX` (`true`), `EnableSecondarySubFracture` (`true`), `DebrisLifetimeSec` (`12.0`), `FadeOutSec` (`2.0`).
+- Runtime state (non-authored): `IsFractured`, `RuntimeIntactRatio`, and compact `DestroyedChunkBits` (`1` bit/chunk for M63 delta sync).
+
+### `ProjectPhysicsSettings` `DebrisPool` Caps & Overlay
+
+- `MaxActiveDebrisBodies` (default `128`, clamped `[16, 1024]`), `MaxDebrisLifetimeSec` (default `12.0`), `DebrisFadeOutSec` (default `2.0`).
+- Detached dynamic clusters strictly route to M29D `DEBRIS` broadphase (`IsDebris = true`, `AllowSleeping = true`, no `DEBRIS`<->`DEBRIS` or `STATIC_SENSOR` collisions) with FIFO/slowest eviction when capped.
+- Default-off debug overlay: `SceneRenderSettings::ShowDestructionConnectivity` / `ViewportDebugDrawSettings::ShowDestructionConnectivity` renders intact green, strained amber, severed red edges, and blue anchor boxes.
+
+### Non-Virtual `ABI v5` `ScriptableEntity` Helpers
+
+- `ApplyDestructibleRadialDamage(worldCenter, radius, damage, impulse = 10.0f, falloff = 1.0f)`
+- `ApplyDestructiblePointDamage(target, worldPoint, worldDir, damage, impulse = 10.0f)`
+- `GetDestructibleIntactRatio(target = {})`
+- `ResetDestructible(target = {})`
+
+Matching tail function pointers are exposed on `Kite::SDK::PhysicsService` (preserving `KITE_SCRIPT_ABI_VERSION == 5` and `SDK::Version == 1`).
+
+### Cooker & `AssetLinter` Rules (`K001`–`K004`)
+
+- `K001` (Error): Missing, unreadable, or corrupt `.fracbin` sidecar.
+- `K002` (Error): Any chunk convex hull exceeds `24` vertices.
+- `K003` (Warning Dev / Error Shipping): Destructible asset has `0` `Anchor` chunks.
+- `K004` (Warning Dev / Error Shipping): `InteriorMaterialPath` is empty or missing from the project snapshot.

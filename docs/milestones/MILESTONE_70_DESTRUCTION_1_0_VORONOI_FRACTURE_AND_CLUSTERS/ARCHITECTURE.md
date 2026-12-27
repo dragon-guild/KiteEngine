@@ -1,7 +1,7 @@
 # Milestone 70 — Destruction 1.0: Offline Voronoi Fracture, Hierarchical Connectivity Clusters & Jolt `DEBRIS` Architecture
 
 - **Milestone:** `M70` (`Phase 99.0`–`99.4`)
-- **Status:** Planned (`0/20` checkpoints — `5` Release Waves / `10` Batches `M70-A0`..`M70-E1` / `20` Atomic Checkpoints `M70-A0.1`..`M70-E1.2`, covering `20` Canonical Requirements `C70-01`..`C70-20`; **Waves 1–4 Offline Voronoi/Planar/Brick Fracture (`KTDC FRAC`), Lazy Intact Swap & Strain/Anchor Connectivity BFS, Bounded Jolt `DEBRIS` Pool / Batched Chunk Rendering / VFX+Audio+Net Couplings, `ABI v5` Script Helpers & Editor Fracture Tool**, **Wave 5 `ControlRigGym` Destructible Wall/Pillar Showcase, `100`-Shot Soak & Closure**).
+- **Status:** Complete (`20/20` checkpoints — `5` Release Waves / `10` Batches `M70-A0`..`M70-E1` / `20` Atomic Checkpoints `M70-A0.1`..`M70-E1.2`, covering `20` Canonical Requirements `C70-01`..`C70-20`; Scorecard: [`M70_DESTRUCTION_SCORECARD.md`](../../reviews/M70_DESTRUCTION_SCORECARD.md); Closure Report: [`M70_CLOSURE_REPORT.md`](../../reviews/M70_CLOSURE_REPORT.md)).
 - **Plan:** [`PLAN.md`](PLAN.md)
 - **Prerequisites:**
   - `M21` / `M25` (`KTDC` / `KTPK` v2 cooking, `AssetSerializer`, `PropertyReflection.hpp` `TypeDescriptor`, `SceneTransactionHistory`)

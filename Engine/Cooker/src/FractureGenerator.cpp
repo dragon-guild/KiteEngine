@@ -14,6 +14,8 @@
 
 #include <Kite/FractureGenerator.hpp>
 #include <Kite/CryptoHash.hpp>
+#include <Kite/JobSystem.hpp>
+#include <Kite/PhysicsEngine.hpp>
 #include <Kite/PhysicsShapeCooker.hpp>
 
 #include <algorithm>
@@ -489,6 +491,20 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
     }
 
     return outData.IsValid(outError);
+}
+
+bool FractureGenerator::GenerateStandalone(const FractureRequest& req,
+                                           DestructibleMeshData& outData,
+                                           std::string* outError) {
+    const bool ownsPhys = !PhysicsEngine::IsInitialized();
+    const bool ownsJobs = !JobSystem::IsInitialized();
+    if (ownsPhys) PhysicsEngine::Init();
+    const bool genOk = Generate(req, outData, outError);
+    if (ownsPhys) PhysicsEngine::Shutdown();
+    if (ownsJobs && JobSystem::IsInitialized() && JobSystem::IsMainThread()) {
+        JobSystem::Shutdown();
+    }
+    return genOk;
 }
 
 } // namespace Kite
