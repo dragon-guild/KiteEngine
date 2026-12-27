@@ -627,9 +627,11 @@ namespace {
         for (const auto& e : edges) {
             if (e.ChunkA < remap.size() && e.ChunkB < remap.size() &&
                 remap[e.ChunkA] >= 0 && remap[e.ChunkB] >= 0) {
-                remappedEdges.push_back({static_cast<uint32_t>(remap[e.ChunkA]),
-                                         static_cast<uint32_t>(remap[e.ChunkB]),
-                                         e.SharedArea, e.Weight});
+                const uint32_t ca = static_cast<uint32_t>(remap[e.ChunkA]);
+                const uint32_t cb = static_cast<uint32_t>(remap[e.ChunkB]);
+                const bool intraCluster = (outData.Chunks[ca].ParentClusterId == outData.Chunks[cb].ParentClusterId);
+                const float mult = intraCluster ? 1.6f : 1.0f;
+                remappedEdges.push_back({ ca, cb, e.SharedArea, e.Weight * mult });
             }
         }
         outData.Graph.BuildFromEdges(static_cast<uint32_t>(outData.Chunks.size()), remappedEdges);
@@ -757,7 +759,10 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
         }
 
         std::vector<int32_t> remap(rawCells.size(), -1);
-        const uint32_t macroCols = std::max(1u, static_cast<uint32_t>(std::min<size_t>(4u, std::max<size_t>(1u, rawCells.size() / 4u))));
+        const uint32_t targetClusters = std::max(1u, static_cast<uint32_t>((rawCells.size() + 4u) / 5u));
+        const float aspect = std::max(0.25f, ext.x / std::max(0.1f, ext.y));
+        const uint32_t macroCols = std::max(1u, static_cast<uint32_t>(std::round(std::sqrt(static_cast<float>(targetClusters) * aspect))));
+        const uint32_t macroRows = std::max(1u, (targetClusters + macroCols - 1u) / macroCols);
         for (size_t i = 0; i < rawCells.size(); ++i) {
             const auto& cell = rawCells[i];
             if (cell.Tris.size() < 4u) continue;
@@ -771,7 +776,9 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
             DestructibleChunkDesc desc{};
             desc.ChunkId = cid;
             const float relX = std::clamp((centroid.x - mn.x) / ext.x, 0.0f, 0.999f);
-            desc.ParentClusterId = static_cast<uint32_t>(relX * static_cast<float>(macroCols));
+            const float relY = std::clamp((centroid.y - mn.y) / ext.y, 0.0f, 0.999f);
+            desc.ParentClusterId = static_cast<uint32_t>(relY * static_cast<float>(macroRows)) * macroCols +
+                                   static_cast<uint32_t>(relX * static_cast<float>(macroCols));
             desc.Level = 2u;
             desc.Centroid = centroid;
             desc.Volume = vol;
@@ -961,7 +968,10 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
 
     // Emit final chunks (renumbering contiguous IDs if any Voronoi cell vanished)
     std::vector<int32_t> remap(rawCells.size(), -1);
-    const uint32_t macroCols = std::max(1u, static_cast<uint32_t>(std::min<size_t>(4u, std::max<size_t>(1u, rawCells.size() / 4u))));
+    const uint32_t targetClusters = std::max(1u, static_cast<uint32_t>((rawCells.size() + 4u) / 5u));
+    const float aspect = std::max(0.25f, ext.x / std::max(0.1f, ext.y));
+    const uint32_t macroCols = std::max(1u, static_cast<uint32_t>(std::round(std::sqrt(static_cast<float>(targetClusters) * aspect))));
+    const uint32_t macroRows = std::max(1u, (targetClusters + macroCols - 1u) / macroCols);
     for (size_t i = 0; i < rawCells.size(); ++i) {
         const auto& cell = rawCells[i];
         if (cell.Faces.size() < 4u) continue;
@@ -975,7 +985,9 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
         DestructibleChunkDesc desc{};
         desc.ChunkId = cid;
         const float relX = std::clamp((centroid.x - req.BoundsMin.x) / ext.x, 0.0f, 0.999f);
-        desc.ParentClusterId = static_cast<uint32_t>(relX * static_cast<float>(macroCols));
+        const float relY = std::clamp((centroid.y - req.BoundsMin.y) / ext.y, 0.0f, 0.999f);
+        desc.ParentClusterId = static_cast<uint32_t>(relY * static_cast<float>(macroRows)) * macroCols +
+                               static_cast<uint32_t>(relX * static_cast<float>(macroCols));
         desc.Level = 2u;
         desc.Centroid = centroid;
         desc.Volume = vol;
@@ -1087,9 +1099,11 @@ bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshDat
     for (const auto& e : edges) {
         if (e.ChunkA < remap.size() && e.ChunkB < remap.size() &&
             remap[e.ChunkA] >= 0 && remap[e.ChunkB] >= 0) {
-            remappedEdges.push_back({static_cast<uint32_t>(remap[e.ChunkA]),
-                                     static_cast<uint32_t>(remap[e.ChunkB]),
-                                     e.SharedArea, e.Weight});
+            const uint32_t ca = static_cast<uint32_t>(remap[e.ChunkA]);
+            const uint32_t cb = static_cast<uint32_t>(remap[e.ChunkB]);
+            const bool intraCluster = (outData.Chunks[ca].ParentClusterId == outData.Chunks[cb].ParentClusterId);
+            const float mult = intraCluster ? 1.6f : 1.0f;
+            remappedEdges.push_back({ ca, cb, e.SharedArea, e.Weight * mult });
         }
     }
     outData.Graph.BuildFromEdges(static_cast<uint32_t>(outData.Chunks.size()), remappedEdges);

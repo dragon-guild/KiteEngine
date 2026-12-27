@@ -69,6 +69,7 @@ namespace Kite {
             PhysicsBodyHandle Body{};
             std::vector<uint32_t> ChunkIndices;
             bool IsMacroCluster = false;
+            float L1Strain = 0.0f;
             float AgeSec = 0.0f;
             float LifetimeSec = 12.0f;
             float FadeOutSec = 2.0f;
@@ -143,6 +144,7 @@ namespace Kite {
         uint32_t GetLastImpactDetachedCount() const { return m_LastImpactDetachedCount; }
         uint32_t GetTotalAudioTriggers() const { return m_TotalAudioTriggers; }
         uint32_t GetTotalAudioThrottled() const { return m_TotalAudioThrottled; }
+        uint32_t GetTotalMacroClustersSpawned() const { return m_TotalMacroClustersSpawned; }
         uint32_t GetTotalSubFractures() const { return m_TotalSubFractures; }
         uint32_t GetTotalRecycledBodies() const { return m_TotalRecycledBodies; }
         uint64_t GetTotalVfxChipsSpawned() const { return m_TotalVfxChipsSpawned; }
@@ -222,6 +224,7 @@ namespace Kite {
         uint32_t m_LastImpactDetachedCount = 0u;
         uint32_t m_TotalAudioTriggers = 0u;
         uint32_t m_TotalAudioThrottled = 0u;
+        uint32_t m_TotalMacroClustersSpawned = 0u;
         uint32_t m_TotalSubFractures = 0u;
         uint32_t m_TotalRecycledBodies = 0u;
         uint64_t m_TotalVfxChipsSpawned = 0ull;

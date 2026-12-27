@@ -302,14 +302,25 @@ void SceneDestructionSystem::RunConnectivityBFSAndDetach(Scene& scene,
         }
         detachedTotal += static_cast<uint32_t>(m_IslandScratch.size());
 
-        // Split large floating islands into up to 3 macro compound clusters
-        const size_t islandSize = m_IslandScratch.size();
-        const size_t numClusters = (islandSize <= 3u) ? islandSize : 3u;
-        const size_t perCluster = (islandSize + numClusters - 1u) / numClusters;
-        for (size_t ci = 0; ci < islandSize; ci += perCluster) {
+        // Hierarchical L0 -> L1 grouping: spawn coherent spatial macro-slabs by ParentClusterId first
+        std::vector<std::pair<uint32_t, uint32_t>> byCluster;
+        byCluster.reserve(m_IslandScratch.size());
+        for (const uint32_t cid : m_IslandScratch) {
+            byCluster.emplace_back(asset.Chunks[cid].ParentClusterId, cid);
+        }
+        std::sort(byCluster.begin(), byCluster.end(), [](const auto& a, const auto& b) {
+            if (a.first != b.first) return a.first < b.first;
+            return a.second < b.second;
+        });
+
+        size_t start = 0u;
+        while (start < byCluster.size()) {
+            const uint32_t clusterId = byCluster[start].first;
             m_ClusterScratch.clear();
-            const size_t end = std::min(ci + perCluster, islandSize);
-            for (size_t k = ci; k < end; ++k) m_ClusterScratch.push_back(m_IslandScratch[k]);
+            while (start < byCluster.size() && byCluster[start].first == clusterId) {
+                m_ClusterScratch.push_back(byCluster[start].second);
+                ++start;
+            }
             SpawnClusterBody(physicsScene, entity, state, m_ClusterScratch,
                              m_ClusterScratch.size() > 1u, blastCenter, blastDir, impulse, glm::vec3(0.0f));
         }
@@ -516,6 +527,58 @@ uint32_t SceneDestructionSystem::ApplyRadialDamage(Scene& scene,
             }
         }
     }
+    // Propagate radial blast strain to already-flying L1 macro-clusters (L1 -> L2 sub-fracture)
+    m_SubFractureScratch.clear();
+    auto& reg = scene.GetRegistry();
+    for (size_t i = 0; i < m_DynamicBodies.size(); ++i) {
+        auto& db = m_DynamicBodies[i];
+        if (!db.IsMacroCluster || db.ChunkIndices.size() <= 1u) continue;
+        glm::vec3 bPos = db.SpawnPosition;
+        if (physicsScene && db.Body.IsValid() && physicsScene->IsBodyAlive(db.Body)) {
+            bPos = physicsScene->GetBodyPosition(db.Body);
+        }
+        const float dist = glm::length(bPos - worldCenter);
+        if (dist > safeR) continue;
+        const float atten = std::pow(std::clamp(1.0f - (dist / safeR), 0.0f, 1.0f), std::max(0.1f, falloff));
+        db.L1Strain += damage * atten;
+        float threshL1 = 45.0f;
+        if (reg.valid(db.Owner) && reg.all_of<DestructibleComponent>(db.Owner)) {
+            const auto& dc = reg.get<DestructibleComponent>(db.Owner);
+            if (!dc.EnableSecondarySubFracture) continue;
+            threshL1 = dc.ThresholdL1;
+        }
+        if (db.L1Strain >= threshL1) {
+            m_SubFractureScratch.push_back(i);
+        } else if (physicsScene && db.Body.IsValid() && physicsScene->IsBodyAlive(db.Body) && impulse > 1e-3f) {
+            glm::vec3 dir = bPos - worldCenter;
+            dir = (glm::length(dir) > 1e-3f) ? glm::normalize(dir) : glm::vec3(0.0f, 0.0f, 1.0f);
+            physicsScene->AddImpulseAtPosition(db.Body, dir * (impulse * 4.0f * atten), bPos);
+        }
+    }
+    if (!m_SubFractureScratch.empty()) {
+        std::sort(m_SubFractureScratch.begin(), m_SubFractureScratch.end(), std::greater<size_t>());
+        for (const size_t idx : m_SubFractureScratch) {
+            if (idx >= m_DynamicBodies.size()) continue;
+            const entt::entity owner = m_DynamicBodies[idx].Owner;
+            const glm::vec3 inheritVel = m_DynamicBodies[idx].LastVelocity;
+            const auto chunks = m_DynamicBodies[idx].ChunkIndices;
+            glm::vec3 hitPos = m_DynamicBodies[idx].SpawnPosition;
+            if (physicsScene && m_DynamicBodies[idx].Body.IsValid() && physicsScene->IsBodyAlive(m_DynamicBodies[idx].Body)) {
+                hitPos = physicsScene->GetBodyPosition(m_DynamicBodies[idx].Body);
+            }
+            DestroyDynamicBodyAt(idx, physicsScene);
+            if (auto it = m_ActiveEntities.find(owner); it != m_ActiveEntities.end()) {
+                for (const uint32_t ci : chunks) {
+                    it->second.ChunkStates[ci] = ChunkState::DetachedDynamic;
+                    SpawnClusterBody(physicsScene, owner, it->second, {ci}, false, worldCenter, {0.0f, 0.0f, 1.0f}, impulse * 0.6f, inheritVel);
+                }
+                ++m_TotalSubFractures;
+                m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                    hitPos, glm::vec3(0.0f, 1.0f, 0.0f), impulse * 0.6f, 16u, physicsScene);
+            }
+        }
+    }
+
     return totalDetached;
 }
 

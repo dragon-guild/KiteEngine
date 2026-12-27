@@ -16,6 +16,7 @@
 #include <Kite/DestructibleComponent.hpp>
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
+#include <Kite/SceneVFXSystem.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -177,6 +178,7 @@ void SceneDestructionSystem::SpawnClusterBody(PhysicsScene* physicsScene,
         }
     }
 
+    if (isMacroCluster) ++m_TotalMacroClustersSpawned;
     m_DynamicBodies.push_back(std::move(entry));
     EnforceDebrisPoolCap(physicsScene);
 }
@@ -234,6 +236,8 @@ void SceneDestructionSystem::Step(Scene& scene, PhysicsScene* physicsScene, floa
                 SpawnClusterBody(physicsScene, owner, it->second, {ci}, false, hitPos, {0.0f, 1.0f, 0.0f}, 2.0f, inheritVel);
             }
             ++m_TotalSubFractures;
+            m_TotalVfxChipsSpawned += scene.GetVFXSystem().TriggerDestructionDebrisBurst(
+                hitPos, glm::vec3(0.0f, 1.0f, 0.0f), 6.0f, 16u, physicsScene);
         }
     }
 }

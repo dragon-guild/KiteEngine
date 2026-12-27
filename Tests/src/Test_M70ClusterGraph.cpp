@@ -164,8 +164,13 @@ int main(int argc, char** argv) {
             dsys.Step(scene, &physScene, 1.0f / 60.0f);
         }
         std::cout << "[Metric] Pillar detached=" << pilDetached
+                  << " macroClusters=" << dsys.GetTotalMacroClustersSpawned()
                   << " subFractures=" << dsys.GetTotalSubFractures()
                   << " activeBodiesAfter2s=" << dsys.GetActiveDebrisBodyCount() << "\n";
+        ok &= Assert(dsys.GetTotalMacroClustersSpawned() > 0u,
+                     "Hierarchical L0->L1 detachment must spawn macro compound clusters");
+        ok &= Assert(dsys.GetTotalSubFractures() > 0u,
+                     "Falling or blasted L1 macro cluster must sub-fracture into L2 leaf chunks");
 
         // 4. ResetDestructible restores clean intact state
         ok &= Assert(dsys.ResetDestructible(scene, &physScene, wallEnt) &&
