@@ -173,8 +173,8 @@ namespace {
             ? targetEnt.GetComponent<Kite::TransformComponent>().Translation
             : glm::vec3(0.0f);
 
-        const float dtStep = 0.05f;
-        const int maxSteps = 52; // 2.6 s max prediction
+        const float dtStep = 0.15f;
+        const int maxSteps = 18; // 2.7 s max prediction (coarse-to-fine)
         glm::vec3 pos = muzzlePos;
         glm::vec3 vel = glm::normalize(barrelDir) * std::max(1.0f, muzzleSpeed);
         float traveled = 0.0f;
@@ -182,7 +182,31 @@ namespace {
         Kite::PhysicsQueryFilter filter;
         filter.TriggerMode = Kite::QueryTriggerMode::Ignore;
 
+        auto checkSegmentHit = [&](const glm::vec3& a, const glm::vec3& b, glm::vec3& outHit) -> bool {
+            const glm::vec3 seg = b - a;
+            const float segLen = glm::length(seg);
+            if (segLen <= 1e-4f) return false;
+            if (hasTarget) {
+                const float t = std::clamp(glm::dot(targetPos - a, seg) / (segLen * segLen), 0.0f, 1.0f);
+                const glm::vec3 closest = a + seg * t;
+                if (glm::length(closest - targetPos) < 1.35f) {
+                    outHit = closest;
+                    return true;
+                }
+            }
+            if (physScene) {
+                Kite::RayCastHit hit{};
+                if (physScene->CastRay(a, seg / segLen, segLen, hit, filter)) {
+                    outHit = hit.Position;
+                    return true;
+                }
+            }
+            return false;
+        };
+
         for (int step = 0; step < maxSteps; ++step) {
+            const glm::vec3 coarseStartPos = pos;
+            const glm::vec3 coarseStartVel = vel;
             const float prevVy = vel.y;
             vel.y -= gravity * dtStep;
             const glm::vec3 stepVel(vel.x, 0.5f * (prevVy + vel.y), vel.z);
@@ -193,19 +217,23 @@ namespace {
                 break;
             }
 
-            if (hasTarget) {
-                const float t = std::clamp(glm::dot(targetPos - pos, seg) / (segLen * segLen), 0.0f, 1.0f);
-                const glm::vec3 closest = pos + seg * t;
-                if (glm::length(closest - targetPos) < 1.35f) {
-                    return closest;
+            glm::vec3 coarseHit(0.0f);
+            if (checkSegmentHit(pos, nextPos, coarseHit)) {
+                // Refine only the single hitting coarse segment with 2 half-steps (0.075s each)
+                const float subDt = dtStep * 0.5f;
+                glm::vec3 sp = coarseStartPos;
+                glm::vec3 sv = coarseStartVel;
+                for (int sub = 0; sub < 2; ++sub) {
+                    const float svy0 = sv.y;
+                    sv.y -= gravity * subDt;
+                    const glm::vec3 snp = sp + glm::vec3(sv.x, 0.5f * (svy0 + sv.y), sv.z) * subDt;
+                    glm::vec3 fineHit(0.0f);
+                    if (checkSegmentHit(sp, snp, fineHit)) {
+                        return fineHit;
+                    }
+                    sp = snp;
                 }
-            }
-
-            if (physScene) {
-                Kite::RayCastHit hit{};
-                if (physScene->CastRay(pos, seg / segLen, segLen, hit, filter)) {
-                    return hit.Position;
-                }
+                return coarseHit;
             }
 
             if (traveled + segLen >= maxRangeDist) {
@@ -291,6 +319,9 @@ void MechRigDemoScript::OnCreate() {
     m_CurrentMuzzleWorld = m_SpawnPos + kMainGunBindPos + m_CurrentBarrelDirWorld * kBarrelLengthM;
 
     m_FxPoolReady = false;
+    m_TargetMarkerEnt = Kite::Entity{};
+    m_LastTraceZeroRange = -1.0f;
+    m_TraceRefreshAccum = 1.0f;
     m_MuzzleFlashEnt = Kite::Entity{};
     m_TurretServoAudioEnt = Kite::Entity{};
     m_TurretServoGain = 0.0f;
@@ -332,6 +363,14 @@ Kite::Entity MechRigDemoScript::FindEntityByTag(const char* tag) const {
         }
     }
     return {};
+}
+
+Kite::Entity MechRigDemoScript::GetTargetMarkerEntity() {
+    if (m_TargetMarkerEnt && m_TargetMarkerEnt.HasComponent<Kite::TransformComponent>()) {
+        return m_TargetMarkerEnt;
+    }
+    m_TargetMarkerEnt = FindEntityByTag("TargetMarker_Aim");
+    return m_TargetMarkerEnt;
 }
 
 bool MechRigDemoScript::SampleGround(const glm::vec2& worldXZ,
@@ -678,7 +717,7 @@ void MechRigDemoScript::UpdateBallisticsAndFx(float dt) {
     Kite::PhysicsScene* physScene = (sceneData && sceneData->GetRuntimeScene())
         ? sceneData->GetRuntimeScene()->GetPhysicsScene()
         : nullptr;
-    const Kite::Entity targetEnt = FindEntityByTag("TargetMarker_Aim");
+    const Kite::Entity targetEnt = GetTargetMarkerEntity();
     const bool hasTarget = targetEnt && targetEnt.HasComponent<Kite::TransformComponent>();
     const glm::vec3 targetPos = hasTarget
         ? targetEnt.GetComponent<Kite::TransformComponent>().Translation
@@ -1250,7 +1289,7 @@ void MechRigDemoScript::UpdateAutoDemo(float dt) {
     // 2. Turret & main gun tracking TargetMarker_Aim
     if (HasComponent<Kite::TransformComponent>()) {
         const auto& mechTc = GetComponent<Kite::TransformComponent>();
-        const auto targetEnt = FindEntityByTag("TargetMarker_Aim");
+        const auto targetEnt = GetTargetMarkerEntity();
         if (targetEnt && targetEnt.HasComponent<Kite::TransformComponent>()) {
             const auto& tgtTc = targetEnt.GetComponent<Kite::TransformComponent>();
             const glm::vec3 localTarget = glm::inverse(glm::normalize(mechTc.Rotation)) *
@@ -1494,7 +1533,7 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
     // 3. War Thunder Heavy Turret Traverse + Gun Elevation + Barrel-Over-Leg Avoidance
     glm::vec3 targetWorld = m_DesiredAimWorldPos;
     if (TrackTargetMarker) {
-        const auto targetEnt = FindEntityByTag("TargetMarker_Aim");
+        const auto targetEnt = GetTargetMarkerEntity();
         if (targetEnt && targetEnt.HasComponent<Kite::TransformComponent>()) {
             targetWorld = targetEnt.GetComponent<Kite::TransformComponent>().Translation;
         }
@@ -1592,14 +1631,27 @@ void MechRigDemoScript::UpdatePlayableMech(float dt) {
         ? sceneData->GetRuntimeScene()->GetPhysicsScene()
         : nullptr;
     const float zeroRangeDist = std::clamp(glm::length(targetWorld - m_CurrentMuzzleWorld), 15.0f, 220.0f);
-    m_ActualAimWorldPos = TraceBallisticImpact(
-        physScene,
-        m_CurrentMuzzleWorld,
-        m_CurrentBarrelDirWorld,
-        MuzzleVelocity,
-        ShellGravity,
-        zeroRangeDist,
-        FindEntityByTag("TargetMarker_Aim"));
+    m_TraceRefreshAccum += dt;
+    const bool traceCacheValid =
+        m_LastTraceZeroRange > 0.0f &&
+        m_TraceRefreshAccum < 0.05f &&
+        glm::length(m_CurrentMuzzleWorld - m_LastTraceMuzzlePos) < 0.005f &&
+        glm::dot(m_CurrentBarrelDirWorld, m_LastTraceBarrelDir) > 0.999999f &&
+        std::abs(zeroRangeDist - m_LastTraceZeroRange) < 0.05f;
+    if (!traceCacheValid) {
+        m_ActualAimWorldPos = TraceBallisticImpact(
+            physScene,
+            m_CurrentMuzzleWorld,
+            m_CurrentBarrelDirWorld,
+            MuzzleVelocity,
+            ShellGravity,
+            zeroRangeDist,
+            GetTargetMarkerEntity());
+        m_LastTraceMuzzlePos = m_CurrentMuzzleWorld;
+        m_LastTraceBarrelDir = m_CurrentBarrelDirWorld;
+        m_LastTraceZeroRange = zeroRangeDist;
+        m_TraceRefreshAccum = 0.0f;
+    }
 
     // 4. Body Suspension (Terrain Slope + Directional Recoil Kick applied with precomputed bodyYOffset)
     const glm::vec3 localRecoilVec = invChassisRot * glm::vec3(m_RecoilDirXZ.x, 0.0f, m_RecoilDirXZ.y);

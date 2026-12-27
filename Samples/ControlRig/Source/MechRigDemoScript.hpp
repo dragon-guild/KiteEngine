@@ -82,6 +82,7 @@ private:
     };
 
     Kite::Entity FindEntityByTag(const char* tag) const;
+    Kite::Entity GetTargetMarkerEntity();
     bool SampleGround(const glm::vec2& worldXZ, float refY, glm::vec3& outHitPos, glm::vec3& outHitNorm) const;
     void EnsureFxPool();
     void SetEntityVisible(Kite::Entity ent, bool visible) const;
@@ -146,6 +147,11 @@ private:
     uint32_t m_VfxSeedCounter = 100u;
     enum class WeaponMode : uint8_t { CannonHE = 0, LaserCutter = 1, GravityGun = 2 };
     WeaponMode m_WeaponMode = WeaponMode::CannonHE;
+    Kite::Entity m_TargetMarkerEnt{};
+    glm::vec3 m_LastTraceMuzzlePos{ 0.0f };
+    glm::vec3 m_LastTraceBarrelDir{ 0.0f, 0.0f, 1.0f };
+    float m_LastTraceZeroRange = -1.0f;
+    float m_TraceRefreshAccum = 1.0f;
     Kite::Entity m_LaserBeamEnt{};
     Kite::Entity m_MuzzleFlashEnt{};
     Kite::Entity m_TurretServoAudioEnt{};
