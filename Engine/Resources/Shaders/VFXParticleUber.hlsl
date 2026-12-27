@@ -618,8 +618,10 @@ float3 EvaluateParticleLighting(PSInput input, VFXEmitterHeader hdr, float3 base
         float3 basisN = normalize(input.Normal);
 
         float sunWeight = saturate(EvaluateSixPointBasisLight(sunDir, T, B, basisN, posMap, negMap));
-        float3 totalLight = ambientLight * (0.35 + 0.65 * dot(posMap + negMap, float3(0.16667, 0.16667, 0.16667)));
-        totalLight += sunRadiance * sunWeight;
+        float avgDensity = dot(posMap + negMap, float3(0.16667, 0.16667, 0.16667));
+        float scatterBounce = 0.25 * avgDensity;
+        float3 totalLight = ambientLight * (0.35 + 0.65 * avgDensity);
+        totalLight += sunRadiance * (sunWeight + scatterBounce * 0.5);
 
         if (KiteClusteredLightingEnabled()) {
             uint clusterIdx = KiteComputeClusterIndexFromFragment(input.Position.xy, input.WorldPos);
@@ -642,9 +644,39 @@ float3 EvaluateParticleLighting(PSInput input, VFXEmitterHeader hdr, float3 base
                             float spotCos = dot(-L, normalize(rec.DirectionAndIntensity.xyz));
                             atten *= smoothstep(rec.AuxAndParam1.w, rec.ColorAndParam0.w, spotCos);
                         }
-                        float w = saturate(EvaluateSixPointBasisLight(L, T, B, basisN, posMap, negMap));
+                        float w = saturate(EvaluateSixPointBasisLight(L, T, B, basisN, posMap, negMap)) + scatterBounce;
                         totalLight += rec.ColorAndParam0.rgb * (w * atten * rec.DirectionAndIntensity.w);
                     }
+                }
+            }
+        } else {
+            uint pCount = min(u_LightCounts.x, 16u);
+            for (uint i = 0u; i < pCount; ++i) {
+                if (u_PointLights[i].Params.z > 0.5) continue;
+                float3 lv = u_PointLights[i].PositionAndRadius.xyz - input.WorldPos;
+                float dist = length(lv);
+                float radius = u_PointLights[i].PositionAndRadius.w;
+                if (dist < radius && dist > 1e-4) {
+                    float3 L = lv / dist;
+                    float atten = saturate(1.0 - dist / radius);
+                    atten *= atten;
+                    float w = saturate(EvaluateSixPointBasisLight(L, T, B, basisN, posMap, negMap)) + scatterBounce;
+                    totalLight += u_PointLights[i].ColorAndIntensity.rgb * (w * atten * u_PointLights[i].ColorAndIntensity.w * 0.12);
+                }
+            }
+            uint sCount = min(u_LightCounts.y, 16u);
+            for (uint j = 0u; j < sCount; ++j) {
+                float3 lv = u_SpotLights[j].PositionAndRange.xyz - input.WorldPos;
+                float dist = length(lv);
+                float range = u_SpotLights[j].PositionAndRange.w;
+                if (dist < range && dist > 1e-4) {
+                    float3 L = lv / dist;
+                    float spotCos = dot(-L, normalize(u_SpotLights[j].DirectionAndIntensity.xyz));
+                    float spotFade = smoothstep(u_SpotLights[j].AngleParams.x, u_SpotLights[j].ColorAndInnerAngle.w, spotCos);
+                    float atten = saturate(1.0 - dist / range);
+                    atten = atten * atten * spotFade;
+                    float w = saturate(EvaluateSixPointBasisLight(L, T, B, basisN, posMap, negMap)) + scatterBounce;
+                    totalLight += u_SpotLights[j].ColorAndInnerAngle.rgb * (w * atten * u_SpotLights[j].DirectionAndIntensity.w * 0.12);
                 }
             }
         }
