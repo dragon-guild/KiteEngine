@@ -21,9 +21,12 @@
 
 namespace Kite {
 
+    struct KiteMeshSource;
+
     struct FractureRequest {
         std::string Name = "Destructible";
         std::string SourceMeshPath;
+        const KiteMeshSource* SourceMesh = nullptr;
         std::string ExteriorMaterialPath;
         std::string InteriorMaterialPath;
         glm::vec3 BoundsMin{-1.5f, 0.0f, -0.25f};

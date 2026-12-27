@@ -122,21 +122,25 @@ int HandleFracture(const std::vector<std::string>& args) {
 
     req.BoundsMin = {-boxSize.x * 0.5f, 0.0f, -boxSize.z * 0.5f};
     req.BoundsMax = { boxSize.x * 0.5f, boxSize.y, boxSize.z * 0.5f};
-    if (!hasExplicitBox && !req.SourceMeshPath.empty()) {
+    Kite::KiteMeshSource srcMesh{};
+    if (!req.SourceMeshPath.empty()) {
         std::filesystem::path srcPath = Kite::PathFromUtf8(req.SourceMeshPath);
         if (srcPath.is_relative() && !projectPath.empty()) {
             srcPath = projectPath.parent_path() / "Content" / srcPath;
         }
-        Kite::KiteMeshSource srcMesh{};
-        if (Kite::AssetSerializer::LoadFromKiteText(srcPath, srcMesh) && !srcMesh.Vertices.empty()) {
-            glm::vec3 mn(1e30f), mx(-1e30f);
-            for (const auto& v : srcMesh.Vertices) {
-                mn = glm::min(mn, v);
-                mx = glm::max(mx, v);
-            }
-            if (glm::all(glm::greaterThan(mx - mn, glm::vec3(1e-4f)))) {
-                req.BoundsMin = mn;
-                req.BoundsMax = mx;
+        if (Kite::AssetSerializer::LoadFromKiteText(srcPath, srcMesh) &&
+            !srcMesh.Vertices.empty() && srcMesh.Indices.size() >= 3u) {
+            req.SourceMesh = &srcMesh;
+            if (!hasExplicitBox) {
+                glm::vec3 mn(1e30f), mx(-1e30f);
+                for (const auto& v : srcMesh.Vertices) {
+                    mn = glm::min(mn, v);
+                    mx = glm::max(mx, v);
+                }
+                if (glm::all(glm::greaterThan(mx - mn, glm::vec3(1e-4f)))) {
+                    req.BoundsMin = mn;
+                    req.BoundsMax = mx;
+                }
             }
         }
     }

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <Kite/AssetDSL.hpp>
+#include <Kite/AssetSerializer.hpp>
 #include <Kite/DestructibleMeshAsset.hpp>
 #include <Kite/FractureGenerator.hpp>
 #include <Kite/JobSystem.hpp>
@@ -163,6 +164,93 @@ int main() {
                   << " edges=" << stats.CsrDirectedEdges
                   << " hullBytes=" << stats.CookedHullBytes
                   << " fracBin=" << bytesA.size() << " B\n";
+    }
+
+    // Stage 2.1: Concave Windowed Arch Arbitrary 3D Mesh CSG Fracture Test
+    {
+        KiteMeshSource arch;
+        arch.Name = "TestWindowedArch";
+        auto addBox = [&](const glm::vec3& mn, const glm::vec3& mx) {
+            const glm::vec3 p[8]{
+                {mn.x,mn.y,mn.z},{mx.x,mn.y,mn.z},{mx.x,mx.y,mn.z},{mn.x,mx.y,mn.z},
+                {mn.x,mn.y,mx.z},{mx.x,mn.y,mx.z},{mx.x,mx.y,mx.z},{mn.x,mx.y,mx.z}
+            };
+            const int faces[6][4]{
+                {1,2,6,5}, {4,7,3,0}, {3,7,6,2}, {4,0,1,5}, {4,5,6,7}, {1,0,3,2}
+            };
+            const glm::vec3 norms[6]{
+                {1,0,0}, {-1,0,0}, {0,1,0}, {0,-1,0}, {0,0,1}, {0,0,-1}
+            };
+            for (int f = 0; f < 6; ++f) {
+                const uint32_t bv = static_cast<uint32_t>(arch.Vertices.size());
+                for (int k = 0; k < 4; ++k) {
+                    const glm::vec3 v = p[faces[f][k]];
+                    arch.Vertices.push_back(v);
+                    arch.Normals.push_back(norms[f]);
+                    arch.UVs.push_back({v.x + v.z, v.y});
+                }
+                arch.Indices.push_back(bv); arch.Indices.push_back(bv + 1u); arch.Indices.push_back(bv + 2u);
+                arch.Indices.push_back(bv); arch.Indices.push_back(bv + 2u); arch.Indices.push_back(bv + 3u);
+            }
+        };
+        // 6m x 3.8m x 0.6m concrete wall with central 2.0m x 1.8m window opening (x in [-1,1], y in [0.9,2.7])
+        addBox({-3.0f, 0.0f, -0.3f}, {-1.0f, 3.8f, 0.3f}); // left pier
+        addBox({ 1.0f, 0.0f, -0.3f}, { 3.0f, 3.8f, 0.3f}); // right pier
+        addBox({-1.0f, 0.0f, -0.3f}, { 1.0f, 0.9f, 0.3f}); // bottom sill
+        addBox({-1.0f, 2.7f, -0.3f}, { 1.0f, 3.8f, 0.3f}); // top lintel
+
+        FractureRequest req;
+        req.Name = "TestArchCSG";
+        req.SourceMesh = &arch;
+        req.Mode = FractureMode::VoronoiUniform;
+        req.Seed = 7777u;
+        req.SiteCount = 16u;
+        req.AnchorHeightThreshold = 0.45f;
+        req.InteriorNoiseAmplitude = 0.02f;
+        req.InteriorMaterialPath = "materials/M_Concrete_Interior_Rubble.kiteasset";
+        req.CookPhysicsHulls = true;
+
+        DestructibleMeshData a, b;
+        std::string err;
+        ok &= Assert(FractureGenerator::Generate(req, a, &err), "Arch CSG fracture failed: " + err);
+        ok &= Assert(FractureGenerator::Generate(req, b, &err), "Arch CSG determinism failed: " + err);
+        std::vector<uint8_t> ba, bb;
+        ok &= Assert(a.SerializeFracBinToBytes(ba, &err) && b.SerializeFracBinToBytes(bb, &err), "Arch CSG serialize failed");
+        ok &= Assert(ba == bb, "Arch CSG .fracbin output must be deterministic");
+
+        const auto st = a.ComputeStats(ba.size());
+        ok &= Assert(a.Chunks.size() >= 8u && st.AnchorCount > 0u && st.MaxHullVertices <= kDestructibleMaxHullVertices,
+                     "Arch CSG chunk/anchor/hull stats invalid");
+        ok &= Assert(st.CookedHullBytes > 0u && CheckCsrSymmetry(a.Graph), "Arch CSG hulls or CSR symmetry invalid");
+
+        bool holePreserved = true;
+        bool csgWindingOk = true;
+        for (const auto& ch : a.Chunks) {
+            // Window opening must stay hollow: no chunk centroid inside inner window box
+            if (ch.Centroid.x > -0.65f && ch.Centroid.x < 0.65f &&
+                ch.Centroid.y > 1.15f && ch.Centroid.y < 2.45f) {
+                holePreserved = false;
+            }
+            float signedVol = 0.0f;
+            const uint32_t ie = ch.IndexOffset + ch.IndexCount;
+            for (uint32_t ii = ch.IndexOffset; ii + 2u < ie; ii += 3u) {
+                const auto& v0 = a.Vertices[a.Indices[ii]];
+                const auto& v1 = a.Vertices[a.Indices[ii + 1u]];
+                const auto& v2 = a.Vertices[a.Indices[ii + 2u]];
+                signedVol += glm::dot(v0.Position, glm::cross(v1.Position, v2.Position)) / 6.0f;
+                const glm::vec3 tc = glm::cross(v1.Position - v0.Position, v2.Position - v0.Position);
+                const glm::vec3 an = v0.Normal + v1.Normal + v2.Normal;
+                if (glm::length(tc) > 1e-7f && glm::dot(tc, an) <= 0.0f) csgWindingOk = false;
+            }
+            if (signedVol <= 0.0f) csgWindingOk = false;
+        }
+        ok &= Assert(holePreserved, "Arch CSG fracture filled in hollow window opening!");
+        ok &= Assert(csgWindingOk, "Arch CSG fracture produced inverted winding or non-positive volume!");
+        std::cout << "[Metric] ArchCSG chunks=" << a.Chunks.size()
+                  << " anchors=" << st.AnchorCount
+                  << " tris(ext=" << st.ExteriorTriangles << ",int=" << st.InteriorTriangles << ")"
+                  << " holePreserved=" << (holePreserved ? "YES" : "NO")
+                  << " edges=" << st.CsrDirectedEdges << "\n";
     }
 
     if (ownsPhys) PhysicsEngine::Shutdown();

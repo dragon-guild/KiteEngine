@@ -13,12 +13,14 @@
 // limitations under the License.
 
 #include <Kite/FractureGenerator.hpp>
+#include <Kite/AssetSerializer.hpp>
 #include <Kite/CryptoHash.hpp>
 #include <Kite/JobSystem.hpp>
 #include <Kite/PhysicsEngine.hpp>
 #include <Kite/PhysicsShapeCooker.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <random>
 #include <unordered_map>
@@ -301,9 +303,551 @@ namespace {
         return sites;
     }
 
+    // ---- Arbitrary 3D Mesh CSG Slicing (watertight interior caps via ear-clipping) ----
+    struct MeshVert {
+        glm::vec3 P{0.0f};
+        glm::vec3 N{0.0f, 1.0f, 0.0f};
+        glm::vec2 UV{0.0f};
+    };
+
+    struct MeshTri {
+        MeshVert V[3];
+        glm::vec3 FaceNormal{0.0f, 1.0f, 0.0f};
+        uint32_t MaterialSlot = 0u;
+        int32_t NeighborSite = -1;
+    };
+
+    struct MeshCell {
+        std::vector<MeshTri> Tris;
+    };
+
+    MeshVert LerpMeshVert(const MeshVert& a, const MeshVert& b, float t) {
+        MeshVert r;
+        r.P = glm::mix(a.P, b.P, t);
+        const glm::vec3 nn = glm::mix(a.N, b.N, t);
+        const float nl = glm::length(nn);
+        r.N = (nl > 1e-6f) ? (nn / nl) : a.N;
+        r.UV = glm::mix(a.UV, b.UV, t);
+        return r;
+    }
+
+    MeshCell BuildInitialMeshCell(const KiteMeshSource& src) {
+        MeshCell cell;
+        const bool hasNormals = (src.Normals.size() == src.Vertices.size());
+        const bool hasUVs = (src.UVs.size() == src.Vertices.size());
+        cell.Tris.reserve(src.Indices.size() / 3u);
+
+        for (size_t i = 0; i + 2u < src.Indices.size(); i += 3u) {
+            const uint32_t i0 = src.Indices[i];
+            const uint32_t i1 = src.Indices[i + 1u];
+            const uint32_t i2 = src.Indices[i + 2u];
+            if (i0 >= src.Vertices.size() || i1 >= src.Vertices.size() || i2 >= src.Vertices.size()) continue;
+            const glm::vec3& p0 = src.Vertices[i0];
+            const glm::vec3& p1 = src.Vertices[i1];
+            const glm::vec3& p2 = src.Vertices[i2];
+            const glm::vec3 crossN = glm::cross(p1 - p0, p2 - p0);
+            const float cLen = glm::length(crossN);
+            if (cLen < 1e-7f) continue;
+            const glm::vec3 fn = crossN / cLen;
+
+            MeshTri tri;
+            tri.FaceNormal = fn;
+            tri.MaterialSlot = 0u;
+            tri.NeighborSite = -1;
+            const uint32_t ids[3]{ i0, i1, i2 };
+            glm::vec3 tAxis, bAxis;
+            ComputeBasis(fn, tAxis, bAxis);
+            for (int k = 0; k < 3; ++k) {
+                tri.V[k].P = src.Vertices[ids[k]];
+                tri.V[k].N = hasNormals ? src.Normals[ids[k]] : fn;
+                tri.V[k].UV = hasUVs ? src.UVs[ids[k]]
+                                     : glm::vec2(glm::dot(tri.V[k].P, tAxis), glm::dot(tri.V[k].P, bAxis));
+            }
+            cell.Tris.push_back(tri);
+        }
+        return cell;
+    }
+
+    float Cross2D(const glm::vec2& a, const glm::vec2& b, const glm::vec2& c) {
+        return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    }
+
+    bool PointInTri2D(const glm::vec2& p, const glm::vec2& a, const glm::vec2& b, const glm::vec2& c) {
+        const float c1 = Cross2D(a, b, p);
+        const float c2 = Cross2D(b, c, p);
+        const float c3 = Cross2D(c, a, p);
+        return (c1 >= -1e-6f && c2 >= -1e-6f && c3 >= -1e-6f);
+    }
+
+    float LoopSignedArea2D(const std::vector<glm::vec2>& poly) {
+        float a = 0.0f;
+        const size_t n = poly.size();
+        for (size_t i = 0; i < n; ++i) {
+            const auto& p = poly[i];
+            const auto& q = poly[(i + 1u) % n];
+            a += p.x * q.y - q.x * p.y;
+        }
+        return 0.5f * a;
+    }
+
+    std::vector<std::array<uint32_t, 3>> TriangulateLoopEarClip(const std::vector<glm::vec2>& poly) {
+        std::vector<std::array<uint32_t, 3>> out;
+        if (poly.size() < 3u) return out;
+        std::vector<uint32_t> idx(poly.size());
+        for (size_t i = 0; i < poly.size(); ++i) idx[i] = static_cast<uint32_t>(i);
+        if (LoopSignedArea2D(poly) < 0.0f) std::reverse(idx.begin(), idx.end());
+
+        size_t guard = 0u;
+        const size_t maxGuard = idx.size() * idx.size() + 16u;
+        while (idx.size() > 3u && guard++ < maxGuard) {
+            bool clipped = false;
+            const size_t n = idx.size();
+            for (size_t i = 0; i < n; ++i) {
+                const uint32_t iPrev = idx[(i + n - 1u) % n];
+                const uint32_t iCurr = idx[i];
+                const uint32_t iNext = idx[(i + 1u) % n];
+                const glm::vec2& a = poly[iPrev];
+                const glm::vec2& b = poly[iCurr];
+                const glm::vec2& c = poly[iNext];
+                if (Cross2D(a, b, c) <= 1e-6f) continue;
+
+                bool containsOther = false;
+                for (size_t j = 0; j < n; ++j) {
+                    const uint32_t ij = idx[j];
+                    if (ij == iPrev || ij == iCurr || ij == iNext) continue;
+                    if (PointInTri2D(poly[ij], a, b, c)) { containsOther = true; break; }
+                }
+                if (!containsOther) {
+                    out.push_back({ iPrev, iCurr, iNext });
+                    idx.erase(idx.begin() + static_cast<std::ptrdiff_t>(i));
+                    clipped = true;
+                    break;
+                }
+            }
+            if (!clipped) break;
+        }
+        if (idx.size() == 3u) {
+            out.push_back({ idx[0], idx[1], idx[2] });
+        } else if (idx.size() > 3u) {
+            for (size_t i = 1u; i + 1u < idx.size(); ++i) {
+                out.push_back({ idx[0], idx[i], idx[i + 1u] });
+            }
+        }
+        return out;
+    }
+
+    // Clip arbitrary triangle mesh to half-space: dot(planeNormal, x - planePoint) <= 0
+    void ClipMeshCellByPlane(MeshCell& cell,
+                             const glm::vec3& planePoint,
+                             const glm::vec3& planeNormal,
+                             int32_t neighborSite,
+                             float& outCutArea) {
+        constexpr float kEps = 1e-5f;
+        outCutArea = 0.0f;
+        std::vector<MeshTri> kept;
+        kept.reserve(cell.Tris.size() + 8u);
+        std::vector<std::pair<glm::vec3, glm::vec3>> cutSegs; // directed (P_enter -> P_exit) -> CCW around planeNormal
+
+        for (const auto& tri : cell.Tris) {
+            float d[3];
+            bool in[3];
+            int inCount = 0;
+            for (int k = 0; k < 3; ++k) {
+                d[k] = glm::dot(planeNormal, tri.V[k].P - planePoint);
+                in[k] = (d[k] <= kEps);
+                if (in[k]) ++inCount;
+            }
+            if (inCount == 3) {
+                kept.push_back(tri);
+                continue;
+            }
+            if (inCount == 0) continue;
+
+            MeshVert poly[4];
+            int pCount = 0;
+            bool hasEnter = false, hasExit = false;
+            glm::vec3 pEnter{0.0f}, pExit{0.0f};
+
+            for (int k = 0; k < 3; ++k) {
+                const int kn = (k + 1) % 3;
+                const MeshVert& a = tri.V[k];
+                const MeshVert& b = tri.V[kn];
+                const float da = d[k];
+                const float db = d[kn];
+                if (in[k]) {
+                    if (pCount < 4) poly[pCount++] = a;
+                    if (!in[kn]) {
+                        const float t = std::clamp(da / (da - db), 0.0f, 1.0f);
+                        const MeshVert inter = LerpMeshVert(a, b, t);
+                        if (pCount < 4) poly[pCount++] = inter;
+                        pExit = inter.P; hasExit = true;
+                    }
+                } else if (in[kn]) {
+                    const float t = std::clamp(da / (da - db), 0.0f, 1.0f);
+                    const MeshVert inter = LerpMeshVert(a, b, t);
+                    if (pCount < 4) poly[pCount++] = inter;
+                    pEnter = inter.P; hasEnter = true;
+                }
+            }
+
+            if (pCount >= 3) {
+                for (int i = 1; i + 1 < pCount; ++i) {
+                    const glm::vec3 c = glm::cross(poly[i].P - poly[0].P, poly[i + 1].P - poly[0].P);
+                    if (glm::length(c) > 1e-7f) {
+                        MeshTri nt{ { poly[0], poly[i], poly[i + 1] }, tri.FaceNormal, tri.MaterialSlot, tri.NeighborSite };
+                        kept.push_back(nt);
+                    }
+                }
+            }
+            if (hasEnter && hasExit && glm::length(pExit - pEnter) > 1e-4f) {
+                cutSegs.emplace_back(pEnter, pExit);
+            }
+        }
+
+        if (!cutSegs.empty()) {
+            glm::vec3 tAxis, bAxis;
+            ComputeBasis(planeNormal, tAxis, bAxis);
+
+            // Chain directed cut segments into closed loops
+            std::vector<uint8_t> used(cutSegs.size(), 0u);
+            for (size_t start = 0; start < cutSegs.size(); ++start) {
+                if (used[start]) continue;
+                used[start] = 1u;
+                std::vector<glm::vec3> loop3;
+                loop3.push_back(cutSegs[start].first);
+                loop3.push_back(cutSegs[start].second);
+                const glm::vec3 origin = loop3.front();
+
+                bool closed = false;
+                while (!closed) {
+                    const glm::vec3 tip = loop3.back();
+                    if (loop3.size() >= 3u && glm::length(tip - origin) <= 2e-3f) {
+                        loop3.pop_back();
+                        closed = true;
+                        break;
+                    }
+                    int bestIdx = -1;
+                    float bestD = 3e-3f;
+                    for (size_t j = 0; j < cutSegs.size(); ++j) {
+                        if (used[j]) continue;
+                        const float dj = glm::length(cutSegs[j].first - tip);
+                        if (dj < bestD) { bestD = dj; bestIdx = static_cast<int>(j); }
+                    }
+                    if (bestIdx < 0) {
+                        // Fallback nearest vertex within wider seam tolerance
+                        float wideD = 2.5e-2f;
+                        for (size_t j = 0; j < cutSegs.size(); ++j) {
+                            if (used[j]) continue;
+                            const float dj = glm::length(cutSegs[j].first - tip);
+                            if (dj < wideD) { wideD = dj; bestIdx = static_cast<int>(j); }
+                        }
+                    }
+                    if (bestIdx < 0) break;
+                    used[static_cast<size_t>(bestIdx)] = 1u;
+                    const glm::vec3 nxt = cutSegs[static_cast<size_t>(bestIdx)].second;
+                    if (glm::length(nxt - loop3.back()) > 1e-4f) {
+                        loop3.push_back(nxt);
+                    }
+                    if (loop3.size() >= 3u && glm::length(loop3.back() - origin) <= 2e-3f) {
+                        loop3.pop_back();
+                        closed = true;
+                    }
+                }
+
+                if (loop3.size() < 3u) continue;
+                std::vector<glm::vec2> loop2;
+                loop2.reserve(loop3.size());
+                for (const auto& p : loop3) {
+                    const glm::vec3 rel = p - planePoint;
+                    loop2.push_back({ glm::dot(rel, tAxis), glm::dot(rel, bAxis) });
+                }
+                const float area = std::abs(LoopSignedArea2D(loop2));
+                if (area <= 1e-5f) continue;
+
+                const auto tris = TriangulateLoopEarClip(loop2);
+                for (const auto& idx : tris) {
+                    glm::vec3 a = loop3[idx[0]];
+                    glm::vec3 b = loop3[idx[1]];
+                    glm::vec3 c = loop3[idx[2]];
+                    if (glm::dot(glm::cross(b - a, c - a), planeNormal) < 0.0f) {
+                        std::swap(b, c);
+                    }
+                    if (glm::length(glm::cross(b - a, c - a)) <= 1e-7f) continue;
+                    MeshTri ct;
+                    ct.FaceNormal = planeNormal;
+                    ct.MaterialSlot = 1u;
+                    ct.NeighborSite = neighborSite;
+                    const glm::vec3 pts[3]{ a, b, c };
+                    for (int k = 0; k < 3; ++k) {
+                        ct.V[k].P = pts[k];
+                        ct.V[k].N = planeNormal;
+                        ct.V[k].UV = { glm::dot(pts[k], tAxis), glm::dot(pts[k], bAxis) };
+                    }
+                    kept.push_back(ct);
+                }
+                outCutArea += area;
+            }
+        }
+
+        cell.Tris = std::move(kept);
+    }
+
+    float ComputeMeshCellVolumeAndCentroid(const MeshCell& cell, glm::vec3& outCentroid) {
+        if (cell.Tris.empty()) { outCentroid = glm::vec3(0.0f); return 0.0f; }
+        glm::vec3 avg(0.0f);
+        for (const auto& t : cell.Tris) avg += (t.V[0].P + t.V[1].P + t.V[2].P);
+        const glm::vec3 ref = avg / static_cast<float>(cell.Tris.size() * 3u);
+        float volSum = 0.0f;
+        glm::vec3 cSum(0.0f);
+        for (const auto& t : cell.Tris) {
+            const glm::vec3 a = t.V[0].P - ref;
+            const glm::vec3 b = t.V[1].P - ref;
+            const glm::vec3 c = t.V[2].P - ref;
+            const float tetVol = glm::dot(a, glm::cross(b, c)) / 6.0f;
+            volSum += tetVol;
+            cSum += tetVol * (ref + (a + b + c) * 0.25f);
+        }
+        const float absVol = std::abs(volSum);
+        outCentroid = (absVol > 1e-7f) ? (cSum / volSum) : ref;
+        return absVol;
+    }
+
+    // ---- Shared helper: pre-cook <= 24-vertex KTDC PHYS hulls & finalize CSR graph ----
+    bool FinalizeFractureData(const FractureRequest& req,
+                              std::vector<int32_t>& remap,
+                              const std::vector<DestructibleGraphEdge>& edges,
+                              DestructibleMeshData& outData,
+                              std::string* outError) {
+        if (outData.Chunks.empty()) {
+            if (outError) *outError = "FractureGenerator produced 0 valid chunks";
+            return false;
+        }
+        std::vector<DestructibleGraphEdge> remappedEdges;
+        remappedEdges.reserve(edges.size());
+        for (const auto& e : edges) {
+            if (e.ChunkA < remap.size() && e.ChunkB < remap.size() &&
+                remap[e.ChunkA] >= 0 && remap[e.ChunkB] >= 0) {
+                remappedEdges.push_back({static_cast<uint32_t>(remap[e.ChunkA]),
+                                         static_cast<uint32_t>(remap[e.ChunkB]),
+                                         e.SharedArea, e.Weight});
+            }
+        }
+        outData.Graph.BuildFromEdges(static_cast<uint32_t>(outData.Chunks.size()), remappedEdges);
+
+        if (req.CookPhysicsHulls) {
+            SHA256Hasher baseHasher;
+            baseHasher.Update("KITE_FRAC_HULL_V1");
+            baseHasher.UpdateLengthFramed(req.Name);
+            baseHasher.UpdateU32(req.Seed);
+            const SHA256Digest baseHash = baseHasher.Finalize();
+
+            PhysicsShapeCookRequest cookReq{};
+            cookReq.Kind = PhysicsShapeKind::ConvexHull;
+            cookReq.HullTolerance = 1.0e-3f;
+            cookReq.MaxConvexRadius = 0.02f;
+
+            for (auto& chunk : outData.Chunks) {
+                if (chunk.HullVertexCount < 4u) continue;
+                KiteMeshSource hullSrc;
+                hullSrc.Name = req.Name + "_chunk_" + std::to_string(chunk.ChunkId);
+                hullSrc.Vertices.reserve(chunk.HullVertexCount);
+                for (uint32_t hi = 0; hi < chunk.HullVertexCount; ++hi) {
+                    hullSrc.Vertices.push_back(outData.HullVertices[chunk.HullVertexOffset + hi]);
+                }
+                const SHA256Digest prodKey = PhysicsShapeCooker::ComputePhysicsShapeProductKey(
+                    static_cast<uint64_t>(chunk.ChunkId) + 1ull, hullSrc.Name, baseHash, baseHash, cookReq);
+                const auto cookRes = PhysicsShapeCooker::CookShapeBinary(hullSrc, prodKey, cookReq);
+                if (cookRes.Success && !cookRes.CookedBytes.empty()) {
+                    chunk.CookedHullBlobOffset = static_cast<uint32_t>(outData.CookedHullBlobs.size());
+                    chunk.CookedHullBlobSize = static_cast<uint32_t>(cookRes.CookedBytes.size());
+                    outData.CookedHullBlobs.insert(outData.CookedHullBlobs.end(),
+                                                   cookRes.CookedBytes.begin(), cookRes.CookedBytes.end());
+                } else {
+                    KiteMeshSource boxSrc;
+                    boxSrc.Name = hullSrc.Name + "_box";
+                    const glm::vec3 mn = chunk.BoundsMin, mx = chunk.BoundsMax;
+                    boxSrc.Vertices = {
+                        {mn.x, mn.y, mn.z}, {mx.x, mn.y, mn.z}, {mx.x, mx.y, mn.z}, {mn.x, mx.y, mn.z},
+                        {mn.x, mn.y, mx.z}, {mx.x, mn.y, mx.z}, {mx.x, mx.y, mx.z}, {mn.x, mx.y, mx.z}
+                    };
+                    const auto fbRes = PhysicsShapeCooker::CookShapeBinary(boxSrc, prodKey, cookReq);
+                    if (fbRes.Success && !fbRes.CookedBytes.empty()) {
+                        chunk.CookedHullBlobOffset = static_cast<uint32_t>(outData.CookedHullBlobs.size());
+                        chunk.CookedHullBlobSize = static_cast<uint32_t>(fbRes.CookedBytes.size());
+                        outData.CookedHullBlobs.insert(outData.CookedHullBlobs.end(),
+                                                       fbRes.CookedBytes.begin(), fbRes.CookedBytes.end());
+                    }
+                }
+            }
+        }
+        return outData.IsValid(outError);
+    }
+
 } // namespace
 
 bool FractureGenerator::Generate(const FractureRequest& req, DestructibleMeshData& outData, std::string* outError) {
+    // Arbitrary 3D Mesh CSG fracture path (supports concave solids such as windowed bunker arches)
+    if (req.SourceMesh != nullptr && !req.SourceMesh->Vertices.empty() && req.SourceMesh->Indices.size() >= 3u) {
+        glm::vec3 mn(1e30f), mx(-1e30f);
+        for (const auto& v : req.SourceMesh->Vertices) {
+            mn = glm::min(mn, v);
+            mx = glm::max(mx, v);
+        }
+        const glm::vec3 ext = mx - mn;
+        if (ext.x <= 1e-4f || ext.y <= 1e-4f || ext.z <= 1e-4f) {
+            if (outError) *outError = "FractureGenerator: invalid source mesh bounds";
+            return false;
+        }
+
+        outData = DestructibleMeshData{};
+        outData.Name = req.Name;
+        outData.SourceMeshPath = req.SourceMeshPath;
+        outData.ExteriorMaterialPath = req.ExteriorMaterialPath;
+        outData.InteriorMaterialPath = req.InteriorMaterialPath;
+        outData.Mode = req.Mode;
+        outData.Seed = req.Seed;
+        outData.BoundsMin = mn;
+        outData.BoundsMax = mx;
+
+        FractureRequest localReq = req;
+        localReq.BoundsMin = mn;
+        localReq.BoundsMax = mx;
+
+        const MeshCell baseMesh = BuildInitialMeshCell(*req.SourceMesh);
+        if (baseMesh.Tris.empty()) {
+            if (outError) *outError = "FractureGenerator: source mesh has 0 valid triangles";
+            return false;
+        }
+
+        std::vector<MeshCell> rawCells;
+        std::vector<DestructibleGraphEdge> edges;
+        if (req.Mode == FractureMode::PlanarSlice) {
+            const uint32_t slices = std::clamp(req.SliceCount, 2u, 32u);
+            const float dy = ext.y / static_cast<float>(slices);
+            rawCells.reserve(slices);
+            for (uint32_t i = 0; i < slices; ++i) {
+                MeshCell c = baseMesh;
+                float a0 = 0.0f, a1 = 0.0f;
+                if (i > 0u) ClipMeshCellByPlane(c, {0.0f, mn.y + i * dy, 0.0f}, {0.0f, -1.0f, 0.0f}, static_cast<int32_t>(i - 1u), a0);
+                if (i + 1u < slices) ClipMeshCellByPlane(c, {0.0f, mn.y + (i + 1u) * dy, 0.0f}, {0.0f, 1.0f, 0.0f}, static_cast<int32_t>(i + 1u), a1);
+                rawCells.push_back(std::move(c));
+                if (i > 0u && a0 > 1e-5f) {
+                    edges.push_back({ i - 1u, i, a0, a0 * req.EdgeStrengthPerArea });
+                }
+            }
+        } else {
+            const auto sites = GenerateSites(localReq);
+            rawCells.reserve(sites.size());
+            for (size_t i = 0; i < sites.size(); ++i) {
+                MeshCell c = baseMesh;
+                for (size_t j = 0; j < sites.size(); ++j) {
+                    if (i == j || c.Tris.empty()) continue;
+                    const glm::vec3 d = sites[j] - sites[i];
+                    const float len = glm::length(d);
+                    if (len < 1e-5f) continue;
+                    const glm::vec3 mid = 0.5f * (sites[i] + sites[j]);
+                    float cutArea = 0.0f;
+                    ClipMeshCellByPlane(c, mid, d / len, static_cast<int32_t>(j), cutArea);
+                    if (cutArea > 1e-5f && j > i) {
+                        edges.push_back({ static_cast<uint32_t>(i), static_cast<uint32_t>(j), cutArea, cutArea * req.EdgeStrengthPerArea });
+                    }
+                }
+                rawCells.push_back(std::move(c));
+            }
+        }
+
+        std::vector<int32_t> remap(rawCells.size(), -1);
+        const uint32_t macroCols = std::max(1u, static_cast<uint32_t>(std::min<size_t>(4u, std::max<size_t>(1u, rawCells.size() / 4u))));
+        for (size_t i = 0; i < rawCells.size(); ++i) {
+            const auto& cell = rawCells[i];
+            if (cell.Tris.size() < 4u) continue;
+            glm::vec3 centroid(0.0f);
+            const float vol = ComputeMeshCellVolumeAndCentroid(cell, centroid);
+            if (vol <= 1e-5f) continue;
+
+            const uint32_t cid = static_cast<uint32_t>(outData.Chunks.size());
+            remap[i] = static_cast<int32_t>(cid);
+
+            DestructibleChunkDesc desc{};
+            desc.ChunkId = cid;
+            const float relX = std::clamp((centroid.x - mn.x) / ext.x, 0.0f, 0.999f);
+            desc.ParentClusterId = static_cast<uint32_t>(relX * static_cast<float>(macroCols));
+            desc.Level = 2u;
+            desc.Centroid = centroid;
+            desc.Volume = vol;
+            desc.Mass = std::max(0.1f, vol * req.MaterialDensity);
+            desc.VertexOffset = static_cast<uint32_t>(outData.Vertices.size());
+            desc.IndexOffset = static_cast<uint32_t>(outData.Indices.size());
+            desc.HullVertexOffset = static_cast<uint32_t>(outData.HullVertices.size());
+
+            glm::vec3 cmin(1e30f), cmax(-1e30f);
+            std::vector<glm::vec3> hullPts;
+            for (const auto& t : cell.Tris) {
+                for (int k = 0; k < 3; ++k) {
+                    const glm::vec3& p = t.V[k].P;
+                    cmin = glm::min(cmin, p);
+                    cmax = glm::max(cmax, p);
+                    const glm::vec3 lp = p - centroid;
+                    bool dup = false;
+                    for (const auto& hp : hullPts) {
+                        if (glm::length(hp - lp) < 1e-4f) { dup = true; break; }
+                    }
+                    if (!dup) hullPts.push_back(lp);
+                }
+
+                glm::vec3 tAxis, bAxis;
+                ComputeBasis(t.FaceNormal, tAxis, bAxis);
+                if (t.MaterialSlot == 1u && req.InteriorNoiseAmplitude > 1e-4f) {
+                    const glm::vec3 tc = (t.V[0].P + t.V[1].P + t.V[2].P) / 3.0f;
+                    const float avgR = (glm::length(t.V[0].P - tc) + glm::length(t.V[1].P - tc) + glm::length(t.V[2].P - tc)) / 3.0f;
+                    const float amp = std::min(req.InteriorNoiseAmplitude * 0.7f, avgR * 0.22f);
+                    const glm::vec3 mid = tc + t.FaceNormal * (HashNoise3D(tc, req.Seed) * amp);
+                    EmitTriangleOutward(outData, mid, t.V[0].P, t.V[1].P, t.FaceNormal, centroid, tAxis, bAxis, 1u, cmin, cmax);
+                    EmitTriangleOutward(outData, mid, t.V[1].P, t.V[2].P, t.FaceNormal, centroid, tAxis, bAxis, 1u, cmin, cmax);
+                    EmitTriangleOutward(outData, mid, t.V[2].P, t.V[0].P, t.FaceNormal, centroid, tAxis, bAxis, 1u, cmin, cmax);
+                } else {
+                    const uint32_t baseV = static_cast<uint32_t>(outData.Vertices.size());
+                    const glm::vec3 triCross = glm::cross(t.V[1].P - t.V[0].P, t.V[2].P - t.V[0].P);
+                    const bool flip = glm::dot(triCross, t.FaceNormal) < 0.0f;
+                    const int idxs[3]{ 0, flip ? 2 : 1, flip ? 1 : 2 };
+                    for (int k = 0; k < 3; ++k) {
+                        const MeshVert& sv = t.V[idxs[k]];
+                        DestructibleChunkVertex v{};
+                        v.Position = sv.P - centroid;
+                        v.Normal = (t.MaterialSlot == 1u) ? t.FaceNormal : sv.N;
+                        v.Tangent = tAxis;
+                        v.UV = sv.UV;
+                        v.MaterialSlot = t.MaterialSlot;
+                        outData.Vertices.push_back(v);
+                    }
+                    outData.Indices.push_back(baseV);
+                    outData.Indices.push_back(baseV + 1u);
+                    outData.Indices.push_back(baseV + 2u);
+                }
+            }
+
+            desc.BoundsMin = cmin - centroid;
+            desc.BoundsMax = cmax - centroid;
+            desc.VertexCount = static_cast<uint32_t>(outData.Vertices.size()) - desc.VertexOffset;
+            desc.IndexCount = static_cast<uint32_t>(outData.Indices.size()) - desc.IndexOffset;
+
+            const auto clampedHull = ClampHullVertices24(hullPts);
+            desc.HullVertexCount = static_cast<uint32_t>(clampedHull.size());
+            for (const auto& p : clampedHull) outData.HullVertices.push_back(p);
+
+            const bool inHeightBand = (cmin.y <= mn.y + req.AnchorHeightThreshold);
+            const bool inAnchorBox = req.UseAnchorBox &&
+                (cmax.x >= req.AnchorBoxMin.x && cmin.x <= req.AnchorBoxMax.x) &&
+                (cmax.y >= req.AnchorBoxMin.y && cmin.y <= req.AnchorBoxMax.y) &&
+                (cmax.z >= req.AnchorBoxMin.z && cmin.z <= req.AnchorBoxMax.z);
+            desc.IsAnchor = (inHeightBand || inAnchorBox) ? 1u : 0u;
+            outData.Chunks.push_back(desc);
+        }
+
+        // Recompute symmetric edge weights directly from finalized edge list
+        return FinalizeFractureData(localReq, remap, edges, outData, outError);
+    }
+
     const glm::vec3 ext = req.BoundsMax - req.BoundsMin;
     if (ext.x <= 1e-4f || ext.y <= 1e-4f || ext.z <= 1e-4f) {
         if (outError) *outError = "FractureGenerator: invalid source bounds";
