@@ -14,6 +14,7 @@
 
 #pragma once
 #include <Kite/Entity.hpp>
+#include <Kite/DestructionField.hpp>
 #include <Kite/Export.hpp>
 #include <Kite/Navigation/NavTypes.hpp>
 #include <Kite/ChooserTable.hpp>
@@ -488,6 +489,7 @@ namespace Kite {
                                                    float impulse = 10.0f) const;
         KITE_API float GetDestructibleIntactRatio(Entity target = Entity{}) const;
         KITE_API bool ResetDestructible(Entity target = Entity{}) const;
+        KITE_API uint32_t ApplyDestructionField(const DestructionFieldDesc& field) const;
 
         // Non-virtual ABI v5 Plugin 2.0 contract & event helpers (preserves KITE_SCRIPT_ABI_VERSION == 5)
         KITE_API const void* QueryPluginContractRaw(const char* contractId, uint32_t minStructSize) const;

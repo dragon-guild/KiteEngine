@@ -309,6 +309,16 @@ namespace Kite {
             uint32_t chipCount,
             PhysicsScene* physicsScene = nullptr);
 
+        // Applies a unified Destruction/Physics field impulse to active CPU particles.
+        // fieldKind: 0 = RadialImpulse, 1 = CuttingBeam (dirOrTarget = segment end), 2 = GravityVortex (negative strength = throw).
+        KITE_API uint32_t ApplyFieldImpulse(
+            const glm::vec3& origin,
+            const glm::vec3& dirOrTarget,
+            float radius,
+            float strength,
+            uint8_t fieldKind,
+            float dt);
+
         // Helper for intra-effect sub-emitter routing
         KITE_API static void DispatchEffectEvents(std::vector<VFXRuntimeEmitterStack>& stacks,
                                          uint32_t maxEventsPerTick = 500,

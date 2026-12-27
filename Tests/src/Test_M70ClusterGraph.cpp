@@ -22,6 +22,7 @@
 #include <Kite/PhysicsScene.hpp>
 #include <Kite/Scene.hpp>
 #include <Kite/SceneDestructionSystem.hpp>
+#include <Kite/SceneVFXSystem.hpp>
 #include <Kite/ScenePhysicsBridge.hpp>
 
 #include <chrono>
@@ -179,6 +180,72 @@ int main(int argc, char** argv) {
                      dsys.GetActiveDebrisBodyCount() == 0u &&
                      wdc.RuntimeIntactRatio == 1.0f && !wdc.IsFractured,
                      "ResetDestructible must restore intact state and 0 debris bodies");
+
+        // 4b. Stage 2.3: Unified Field System tests (CuttingBeam, GravityVortex lift+throw, Radial VFX kick)
+        {
+            DestructionFieldDesc cut{};
+            cut.Kind = DestructionFieldKind::CuttingBeam;
+            cut.Origin = { -3.0f, 1.35f, 0.0f };
+            cut.TargetOrDirection = { 3.0f, 1.35f, 0.0f };
+            cut.Radius = 0.65f;
+            cut.StrainMagnitude = 220.0f;
+            cut.ForceMagnitude = 10.0f;
+            const auto cutRes = dsys.ApplyField(scene, &physScene, cut);
+            ok &= Assert(cutRes.DetachedChunks > 0u && dsys.GetActiveDebrisBodyCount() > 0u,
+                         "CuttingBeam field must slice wall and detach upper chunks");
+
+            // Measure active debris Y height, pull upward with GravityVortex, verify lift against gravity
+            const glm::vec3 vortexOrigin{ 0.0f, 4.5f, 2.0f };
+            DestructionFieldDesc pull{};
+            pull.Kind = DestructionFieldKind::GravityVortex;
+            pull.Origin = vortexOrigin;
+            pull.Radius = 10.0f;
+            pull.ForceMagnitude = 24.0f;
+            pull.DeltaTime = 1.0f / 60.0f;
+            float beforeSumY = 0.0f;
+            std::vector<DestructibleChunkDrawInstance> d0, d1;
+            dsys.CollectActiveChunkDraws(d0, &physScene);
+            for (const auto& di : d0) beforeSumY += di.WorldTransform[3].y;
+
+            uint32_t lifted = 0u;
+            for (int s = 0; s < 25; ++s) {
+                lifted = std::max(lifted, dsys.ApplyField(scene, &physScene, pull).AffectedDynamicBodies);
+                physScene.Step(Timestep(1.0f / 60.0f));
+                dsys.Step(scene, &physScene, 1.0f / 60.0f);
+            }
+            dsys.CollectActiveChunkDraws(d1, &physScene);
+            float afterSumY = 0.0f;
+            for (const auto& di : d1) afterSumY += di.WorldTransform[3].y;
+            ok &= Assert(lifted > 0u && afterSumY > beforeSumY,
+                         "GravityVortex must lift dynamic debris upward against gravity");
+
+            // Throw pulse along +Z
+            DestructionFieldDesc throwField{};
+            throwField.Kind = DestructionFieldKind::GravityVortex;
+            throwField.Origin = vortexOrigin;
+            throwField.TargetOrDirection = { 0.0f, 0.0f, 1.0f };
+            throwField.Radius = 12.0f;
+            throwField.ForceMagnitude = -26.0f;
+            const auto throwRes = dsys.ApplyField(scene, &physScene, throwField);
+            ok &= Assert(throwRes.AffectedDynamicBodies > 0u, "GravityVortex throw pulse must affect debris bodies");
+
+            // Radial VFX particle impulse check (ensure pooled debris emitter has active particles)
+            scene.GetVFXSystem().TriggerDestructionDebrisBurst({0.0f, 1.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, 12.0f, 24u, &physScene);
+            DestructionFieldDesc rad{};
+            rad.Kind = DestructionFieldKind::RadialImpulse;
+            rad.Origin = { 0.0f, 1.5f, 0.0f };
+            rad.Radius = 5.0f;
+            rad.StrainMagnitude = 0.0f;
+            rad.ForceMagnitude = 12.0f;
+            rad.AffectDestructibles = false;
+            const auto radRes = dsys.ApplyField(scene, &physScene, rad);
+            std::cout << "[Metric] Fields: cutDetached=" << cutRes.DetachedChunks
+                      << " vortexLifted=" << lifted
+                      << " throwBodies=" << throwRes.AffectedDynamicBodies
+                      << " vfxKicked=" << radRes.AffectedVFXParticles << "\n";
+            ok &= Assert(radRes.AffectedVFXParticles > 0u, "RadialImpulse field must kick active VFX particles");
+            dsys.ResetDestructible(scene, &physScene, wallEnt);
+        }
 
         // 5. Optional 100-shot soak test (run with --soak-shots 100 in M70-E0/E1)
         const int numShots = (soakShots > 0) ? soakShots : 5;

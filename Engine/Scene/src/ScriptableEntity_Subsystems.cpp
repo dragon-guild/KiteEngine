@@ -804,6 +804,13 @@ namespace Kite {
             *scene, scene->GetPhysicsScene(), static_cast<entt::entity>(resolved));
     }
 
+    uint32_t ScriptableEntity::ApplyDestructionField(const DestructionFieldDesc& field) const {
+        if (!m_Entity) return 0u;
+        auto* scene = m_Entity.GetScene();
+        if (!scene) return 0u;
+        return scene->GetDestructionSystem().ApplyField(*scene, scene->GetPhysicsScene(), field).DetachedChunks;
+    }
+
     const void* ScriptableEntity::QueryPluginContractRaw(const char* contractId, uint32_t minStructSize) const {
         return ScenePluginContractBridge::QueryContract(contractId, minStructSize);
     }

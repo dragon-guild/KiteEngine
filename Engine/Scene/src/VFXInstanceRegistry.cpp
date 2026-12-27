@@ -941,4 +941,67 @@ namespace Kite {
         return clampedChips;
     }
 
+    uint32_t SceneVFXSystem::ApplyFieldImpulse(
+        const glm::vec3& origin,
+        const glm::vec3& dirOrTarget,
+        float radius,
+        float strength,
+        uint8_t fieldKind,
+        float dt) {
+        const float safeR = std::max(0.05f, radius);
+        const float safeR2 = safeR * safeR;
+        const float safeDt = std::clamp(dt, 0.0f, 0.1f);
+        uint32_t affected = 0u;
+
+        auto processList = [&](std::vector<VFXRuntimeInstance>& list) {
+            for (auto& inst : list) {
+                if (!inst.Handle.IsValid() || !inst.Playing) continue;
+                for (auto& em : inst.Emitters) {
+                    if (!em.Enabled || !em.System || em.Config.SimulationSpace != ParticleSimulationSpace::World) continue;
+                    auto& pool = em.System->GetPool();
+                    const uint32_t n = pool.GetActiveCount();
+                    if (n == 0u) continue;
+                    auto& pos = pool.GetPositions();
+                    auto& vel = pool.GetVelocities();
+                    for (uint32_t i = 0u; i < n; ++i) {
+                        glm::vec3 d = pos[i] - origin;
+                        if (fieldKind == 1u) {
+                            const glm::vec3 seg = dirOrTarget - origin;
+                            const float segLen2 = glm::dot(seg, seg);
+                            const float t = (segLen2 > 1e-6f) ? std::clamp(glm::dot(pos[i] - origin, seg) / segLen2, 0.0f, 1.0f) : 0.0f;
+                            d = pos[i] - (origin + seg * t);
+                        }
+                        const float d2 = glm::dot(d, d);
+                        if (!std::isfinite(d2) || d2 > safeR2) continue;
+                        const float dist = std::sqrt(d2);
+                        const float atten = 1.0f - (dist / safeR);
+                        glm::vec3 dv{0.0f};
+                        if (fieldKind == 2u) {
+                            if (strength >= 0.0f) {
+                                const glm::vec3 toCenter = (dist > 1e-4f) ? (-d / dist) : glm::vec3(0.0f);
+                                const glm::vec3 swirl = glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), toCenter);
+                                dv = (toCenter * (strength * atten) + swirl * (strength * 0.35f * atten)) * safeDt;
+                            } else {
+                                const float dirLen = glm::length(dirOrTarget);
+                                const glm::vec3 throwDir = (dirLen > 1e-4f) ? (dirOrTarget / dirLen) : glm::vec3(0.0f, 0.0f, 1.0f);
+                                dv = throwDir * (std::abs(strength) * atten);
+                            }
+                        } else {
+                            const glm::vec3 outDir = (dist > 1e-4f) ? (d / dist) : glm::vec3(0.0f, 1.0f, 0.0f);
+                            dv = outDir * (strength * atten * (fieldKind == 1u ? safeDt * 12.0f : 1.0f));
+                        }
+                        if (std::isfinite(dv.x) && std::isfinite(dv.y) && std::isfinite(dv.z)) {
+                            vel[i] += dv;
+                            ++affected;
+                        }
+                    }
+                }
+            }
+        };
+
+        processList(m_Instances);
+        processList(m_TransientInstances);
+        return affected;
+    }
+
 } // namespace Kite

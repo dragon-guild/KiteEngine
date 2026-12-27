@@ -582,6 +582,173 @@ uint32_t SceneDestructionSystem::ApplyRadialDamage(Scene& scene,
     return totalDetached;
 }
 
+DestructionFieldResult SceneDestructionSystem::ApplyField(Scene& scene,
+                                                          PhysicsScene* physicsScene,
+                                                          const DestructionFieldDesc& field) {
+    DestructionFieldResult res{};
+    const float safeR = std::max(0.05f, field.Radius);
+    const float safeDt = std::clamp(field.DeltaTime, 1.0f / 240.0f, 0.1f);
+    auto& reg = scene.GetRegistry();
+
+    auto segClosestPt = [](const glm::vec3& p, const glm::vec3& a, const glm::vec3& b) -> glm::vec3 {
+        const glm::vec3 ab = b - a;
+        const float len2 = glm::dot(ab, ab);
+        if (len2 <= 1e-6f) return a;
+        return a + ab * std::clamp(glm::dot(p - a, ab) / len2, 0.0f, 1.0f);
+    };
+
+    if (field.Kind == DestructionFieldKind::RadialImpulse) {
+        if (field.AffectDestructibles) {
+            res.DetachedChunks = ApplyRadialDamage(
+                scene, physicsScene, field.Origin, safeR, field.StrainMagnitude, field.ForceMagnitude, field.Falloff);
+        }
+        if (field.AffectRigidBodies && physicsScene) {
+            auto rbView = reg.view<RigidBody3D, TransformComponent>();
+            for (auto e : rbView) {
+                auto& rb = rbView.get<RigidBody3D>(e);
+                if (rb.MotionType != BodyMotionType::Dynamic || !rb.RuntimeBodyID.IsValid() || !physicsScene->IsBodyAlive(rb.RuntimeBodyID)) continue;
+                const glm::vec3 bPos = physicsScene->GetBodyPosition(rb.RuntimeBodyID);
+                const glm::vec3 d = bPos - field.Origin;
+                const float dist = glm::length(d);
+                if (dist > safeR) continue;
+                const float atten = std::pow(std::clamp(1.0f - (dist / safeR), 0.0f, 1.0f), std::max(0.1f, field.Falloff));
+                const glm::vec3 dir = (dist > 1e-3f) ? (d / dist) : glm::vec3(0.0f, 1.0f, 0.0f);
+                physicsScene->AddImpulseAtPosition(rb.RuntimeBodyID, dir * (field.ForceMagnitude * 6.0f * atten), bPos);
+                ++res.AffectedDynamicBodies;
+            }
+        }
+        if (field.AffectVFX) {
+            res.AffectedVFXParticles = scene.GetVFXSystem().ApplyFieldImpulse(
+                field.Origin, field.TargetOrDirection, safeR, field.ForceMagnitude * 0.5f, 0u, safeDt);
+        }
+        return res;
+    }
+
+    if (field.Kind == DestructionFieldKind::CuttingBeam) {
+        if (field.AffectDestructibles) {
+            auto view = reg.view<DestructibleComponent, TransformComponent>();
+            std::vector<entt::entity> candidates;
+            for (auto e : view) {
+                const auto& dc = view.get<DestructibleComponent>(e);
+                if (!dc.DestructibleAssetPath.empty()) candidates.push_back(e);
+            }
+            for (const entt::entity e : candidates) {
+                auto& dc = reg.get<DestructibleComponent>(e);
+                const auto asset = ResolveAsset(dc.DestructibleAssetPath);
+                if (!asset) continue;
+                const auto& tc = reg.get<TransformComponent>(e);
+                const glm::mat4 baseWorld = ComputeAssetBaseTransform(reg, e, tc.WorldMatrix, *asset);
+                const glm::mat4 invWorld = glm::inverse(baseWorld);
+                const glm::vec3 segA = glm::vec3(invWorld * glm::vec4(field.Origin, 1.0f));
+                const glm::vec3 segB = glm::vec3(invWorld * glm::vec4(field.TargetOrDirection, 1.0f));
+
+                // Quick segment-vs-AABB broadphase check (sample 5 points along segment)
+                bool intersects = false;
+                for (int si = 0; si <= 4; ++si) {
+                    const glm::vec3 p = glm::mix(segA, segB, static_cast<float>(si) * 0.25f);
+                    const glm::vec3 clamped = glm::clamp(p, asset->BoundsMin, asset->BoundsMax);
+                    if (glm::length(p - clamped) <= safeR + 0.5f) { intersects = true; break; }
+                }
+                if (!intersects) continue;
+
+                const float scaledStrain = field.StrainMagnitude * dc.DamageScale;
+                if (scaledStrain < dc.ThresholdL0 && m_ActiveEntities.find(e) == m_ActiveEntities.end()) continue;
+                if (!EnsureFractured(scene, physicsScene, e)) continue;
+
+                auto& state = m_ActiveEntities[e];
+                const auto& g = asset->Graph;
+                const uint32_t n = static_cast<uint32_t>(asset->Chunks.size());
+                bool anySevered = false;
+                glm::vec3 hitCenterWorld = field.TargetOrDirection;
+                for (uint32_t i = 0; i < n; ++i) {
+                    if (state.ChunkStates[i] != ChunkState::StaticGrounded) continue;
+                    const glm::vec3 wCentroid = glm::vec3(state.BaseWorldTransform * glm::vec4(asset->Chunks[i].Centroid, 1.0f));
+                    const glm::vec3 cp = segClosestPt(wCentroid, field.Origin, field.TargetOrDirection);
+                    const float dist = glm::length(wCentroid - cp);
+                    if (dist > safeR) continue;
+                    hitCenterWorld = cp;
+                    const float atten = 1.0f - (dist / safeR);
+                    const float strain = scaledStrain * std::max(0.25f, atten);
+                    for (uint32_t ei = g.RowOffsets[i]; ei < g.RowOffsets[i + 1u]; ++ei) {
+                        state.EdgeStrain[ei] += strain;
+                        if (state.EdgeSevered[ei] == 0u &&
+                            (state.EdgeStrain[ei] >= g.EdgeWeights[ei] || strain >= dc.ThresholdL0)) {
+                            state.EdgeSevered[ei] = 1u;
+                            const uint32_t nbr = g.Neighbors[ei];
+                            for (uint32_t ej = g.RowOffsets[nbr]; ej < g.RowOffsets[nbr + 1u]; ++ej) {
+                                if (g.Neighbors[ej] == i) state.EdgeSevered[ej] = 1u;
+                            }
+                            anySevered = true;
+                        }
+                    }
+                }
+                if (anySevered) {
+                    const glm::vec3 beamDir = glm::normalize(
+                        (glm::length(field.TargetOrDirection - field.Origin) > 1e-4f)
+                        ? (field.TargetOrDirection - field.Origin)
+                        : glm::vec3(0.0f, 0.0f, 1.0f));
+                    RunConnectivityBFSAndDetach(scene, physicsScene, e, state, hitCenterWorld, beamDir, field.ForceMagnitude);
+                    res.DetachedChunks += m_LastImpactDetachedCount;
+                }
+            }
+        }
+        if (field.AffectVFX) {
+            res.AffectedVFXParticles = scene.GetVFXSystem().ApplyFieldImpulse(
+                field.Origin, field.TargetOrDirection, safeR * 1.5f, field.ForceMagnitude, 1u, safeDt);
+        }
+        return res;
+    }
+
+    // GravityVortex: attract/levitate/swirl (ForceMagnitude >= 0) or throw pulse (ForceMagnitude < 0)
+    const bool isThrow = (field.ForceMagnitude < 0.0f);
+    const float mag = std::abs(field.ForceMagnitude);
+    const float throwLen = glm::length(field.TargetOrDirection);
+    const glm::vec3 throwDir = (throwLen > 1e-4f) ? (field.TargetOrDirection / throwLen) : glm::vec3(0.0f, 0.0f, 1.0f);
+
+    if (physicsScene && field.AffectDestructibles) {
+        for (auto& db : m_DynamicBodies) {
+            if (!db.Body.IsValid() || !physicsScene->IsBodyAlive(db.Body)) continue;
+            const glm::vec3 bPos = physicsScene->GetBodyPosition(db.Body);
+            const glm::vec3 d = field.Origin - bPos;
+            const float dist = glm::length(d);
+            if (dist > safeR) continue;
+            const glm::vec3 curVel = physicsScene->GetLinearVelocity(db.Body);
+            if (isThrow) {
+                physicsScene->SetLinearVelocity(db.Body, throwDir * mag);
+            } else {
+                const glm::vec3 desiredVel = d * std::clamp(mag * 0.35f, 2.0f, 12.0f) + glm::vec3(0.0f, 0.6f, 0.0f);
+                const glm::vec3 newVel = glm::mix(curVel, desiredVel, std::clamp(safeDt * 9.0f, 0.0f, 1.0f));
+                physicsScene->SetLinearVelocity(db.Body, newVel);
+            }
+            ++res.AffectedDynamicBodies;
+        }
+    }
+    if (physicsScene && field.AffectRigidBodies) {
+        auto rbView = reg.view<RigidBody3D, TransformComponent>();
+        for (auto e : rbView) {
+            auto& rb = rbView.get<RigidBody3D>(e);
+            if (rb.MotionType != BodyMotionType::Dynamic || !rb.RuntimeBodyID.IsValid() || !physicsScene->IsBodyAlive(rb.RuntimeBodyID)) continue;
+            const glm::vec3 bPos = physicsScene->GetBodyPosition(rb.RuntimeBodyID);
+            const glm::vec3 d = field.Origin - bPos;
+            const float dist = glm::length(d);
+            if (dist > safeR) continue;
+            if (isThrow) {
+                physicsScene->SetLinearVelocity(rb.RuntimeBodyID, throwDir * mag);
+            } else {
+                const glm::vec3 curVel = physicsScene->GetLinearVelocity(rb.RuntimeBodyID);
+                const glm::vec3 desiredVel = d * std::clamp(mag * 0.35f, 2.0f, 12.0f);
+                physicsScene->SetLinearVelocity(rb.RuntimeBodyID, glm::mix(curVel, desiredVel, std::clamp(safeDt * 9.0f, 0.0f, 1.0f)));
+            }
+            ++res.AffectedDynamicBodies;
+        }
+    }
+    if (field.AffectVFX) {
+        res.AffectedVFXParticles = scene.GetVFXSystem().ApplyFieldImpulse(
+            field.Origin, field.TargetOrDirection, safeR, field.ForceMagnitude, 2u, safeDt);
+    }
+    return res;
+}
+
 bool SceneDestructionSystem::ResetDestructible(Scene& scene, PhysicsScene* physicsScene, entt::entity entity) {
     auto& reg = scene.GetRegistry();
     if (!reg.valid(entity) || !reg.all_of<DestructibleComponent>(entity)) return false;

@@ -15,6 +15,7 @@
 #pragma once
 
 #include <Kite/Export.hpp>
+#include <Kite/DestructionField.hpp>
 #include <Kite/DestructibleMeshAsset.hpp>
 #include <Kite/PhysicsHandles.hpp>
 #include <entt/entt.hpp>
@@ -126,6 +127,11 @@ namespace Kite {
                                             float damage,
                                             float impulse = 10.0f,
                                             float falloff = 1.0f);
+
+        // Unified Physics / Destruction / VFX field query (RadialImpulse, CuttingBeam, GravityVortex)
+        KITE_API DestructionFieldResult ApplyField(Scene& scene,
+                                                   PhysicsScene* physicsScene,
+                                                   const DestructionFieldDesc& field);
 
         KITE_API bool ResetDestructible(Scene& scene, PhysicsScene* physicsScene, entt::entity entity);
         KITE_API bool ApplyDestroyedChunkMask(Scene& scene, PhysicsScene* physicsScene, entt::entity entity);
