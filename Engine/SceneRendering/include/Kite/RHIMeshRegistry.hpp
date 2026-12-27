@@ -21,6 +21,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Kite {
@@ -102,6 +103,7 @@ namespace Kite {
         std::unordered_map<std::string, std::shared_ptr<RHI::RHIMesh>> m_MeshCache;
         std::unordered_map<std::string, uint64_t> m_FileRevisions;
         std::unordered_map<std::string, RHIMeshNanitePayload> m_NanitePayloads;
+        std::unordered_set<std::string> m_NoNanitePayloadKeys;
         std::mutex m_NaniteMutex;
         bool m_Initialized = false;
     };

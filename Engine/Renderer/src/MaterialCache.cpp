@@ -18,21 +18,33 @@
 #include <mutex>
 #include <unordered_map>
 #include <algorithm>
+#include <atomic>
 
 namespace Kite {
 
     static std::recursive_mutex s_CacheMutex;
+    static std::atomic<uint64_t> s_MutationGeneration{1};
     static MaterialCache::UUIDPathResolver s_UUIDPathResolver;
     static MaterialCache::PathUUIDResolver s_PathUUIDResolver;
+
+    uint64_t MaterialCache::GetMutationGeneration() noexcept {
+        return s_MutationGeneration.load(std::memory_order_acquire);
+    }
+
+    static void BumpMutationGeneration() noexcept {
+        s_MutationGeneration.fetch_add(1, std::memory_order_release);
+    }
 
     void MaterialCache::SetUUIDPathResolver(UUIDPathResolver resolver) {
         std::lock_guard lock(s_CacheMutex);
         s_UUIDPathResolver = std::move(resolver);
+        BumpMutationGeneration();
     }
 
     void MaterialCache::SetPathUUIDResolver(PathUUIDResolver resolver) {
         std::lock_guard lock(s_CacheMutex);
         s_PathUUIDResolver = std::move(resolver);
+        BumpMutationGeneration();
     }
 
     static std::unordered_map<std::string, std::shared_ptr<Material>> s_MaterialCacheByPath;
@@ -126,6 +138,7 @@ namespace Kite {
             if (mat->GetHandle() != 0) {
                 s_MaterialCacheByUUID[mat->GetHandle()] = mat;
             }
+            BumpMutationGeneration();
             return mat;
         }
         return nullptr;
@@ -203,12 +216,24 @@ namespace Kite {
         if (rhiMat) {
             rhiMat->Load(resolved);
         }
+        BumpMutationGeneration();
     }
 
     void MaterialCache::ClearMaterialCache() {
         std::lock_guard lock(s_CacheMutex);
         s_MaterialCacheByPath.clear();
         s_MaterialCacheByUUID.clear();
+        BumpMutationGeneration();
+    }
+
+    std::shared_ptr<RHI::RHIMaterial> MaterialCache::FindLoadedRHIMaterial(const std::filesystem::path& path) {
+        if (path.empty()) return nullptr;
+        std::lock_guard lock(s_CacheMutex);
+        const std::string key = NormalizePathKey(path);
+        if (auto it = s_RHIMaterialCacheByPath.find(key); it != s_RHIMaterialCacheByPath.end() && it->second) {
+            return it->second;
+        }
+        return nullptr;
     }
 
     std::shared_ptr<RHI::RHIMaterial> MaterialCache::GetRHIMaterial(const std::filesystem::path& path) {
@@ -264,6 +289,7 @@ namespace Kite {
             if (identity != 0) {
                 s_RHIMaterialCacheByUUID[identity] = rhiMat;
             }
+            BumpMutationGeneration();
             return rhiMat;
         }
         return nullptr;
@@ -292,6 +318,7 @@ namespace Kite {
         std::lock_guard lock(s_CacheMutex);
         s_RHIMaterialCacheByPath.clear();
         s_RHIMaterialCacheByUUID.clear();
+        BumpMutationGeneration();
     }
 
     void MaterialCache::ClearAll() {

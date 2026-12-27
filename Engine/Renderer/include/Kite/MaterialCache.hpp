@@ -45,7 +45,12 @@ namespace Kite {
         // Multi-Backend RHI Material Cache
         KITE_API static std::shared_ptr<RHI::RHIMaterial> GetRHIMaterial(const std::filesystem::path& path);
         KITE_API static std::shared_ptr<RHI::RHIMaterial> GetRHIMaterial(UUID uuid);
+        // Pure in-memory lookup of an already loaded RHI material (zero disk I/O).
+        KITE_API static std::shared_ptr<RHI::RHIMaterial> FindLoadedRHIMaterial(const std::filesystem::path& path);
         KITE_API static void ClearRHIMaterialCache();
+
+        // Monotonic counter incremented whenever MaterialCache contents or resolvers change.
+        KITE_API static uint64_t GetMutationGeneration() noexcept;
 
         // Master Flush
         KITE_API static void ClearAll();

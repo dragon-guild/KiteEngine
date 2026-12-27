@@ -1067,6 +1067,20 @@ namespace Kite {
             return false;
         }
 
+        namespace {
+            struct CachedSkinMaterialEntry {
+                uint64_t SourceGeneration = 0ull;
+                uint64_t MaterialCacheGeneration = 0ull;
+                uint64_t DeviceEpoch = 0ull;
+                std::filesystem::path ResolvedPath;
+                bool IsGraphOrInstance = false;
+                bool LoadedStandardPBR = false;
+                RenderMaterialData Snapshot;
+            };
+            std::mutex s_SkinMaterialCacheMutex;
+            std::unordered_map<std::string, CachedSkinMaterialEntry> s_SkinMaterialCache;
+        }
+
         RenderMaterialData BuildSkinSubmeshMaterialSnapshot(const SkeletalMeshComponent& meshComp,
                                                             const std::string& matRef) {
             RenderMaterialData out;
@@ -1078,15 +1092,77 @@ namespace Kite {
             if (matRef.empty()) {
                 return out;
             }
+
+            const uint64_t srcGen = FileSystem::GetSourceGeneration();
+            const uint64_t matCacheGen = MaterialCache::GetMutationGeneration();
+            const uint64_t deviceEpoch = RHI::RHIDevice::Get().IsNativeReady()
+                ? RHI::RHIDevice::Get().GetEpoch()
+                : 0ull;
+
+            {
+                std::lock_guard<std::mutex> lock(s_SkinMaterialCacheMutex);
+                if (auto it = s_SkinMaterialCache.find(matRef); it != s_SkinMaterialCache.end()) {
+                    auto& ce = it->second;
+                    if (ce.SourceGeneration == srcGen &&
+                        ce.MaterialCacheGeneration == matCacheGen &&
+                        ce.DeviceEpoch == deviceEpoch) {
+                        if (ce.IsGraphOrInstance) {
+                            return ce.Snapshot;
+                        }
+                        if (ce.LoadedStandardPBR) {
+                            if (!ce.Snapshot.RHIMaterialAsset) {
+                                ce.Snapshot.RHIMaterialAsset = MaterialCache::FindLoadedRHIMaterial(ce.ResolvedPath);
+                            }
+                            return ce.Snapshot;
+                        }
+                        // Not loaded as graph/instance and standard PBR was not cached yet:
+                        // check in-memory MaterialCache without hitting disk.
+                        if (auto loaded = MaterialCache::FindLoadedMaterial(ce.ResolvedPath)) {
+                            ce.Snapshot.MaterialAsset = loaded;
+                            ApplyLoadedMaterialToSkinSnapshot(*loaded, ce.Snapshot);
+                            ce.Snapshot.RHIMaterialAsset = MaterialCache::FindLoadedRHIMaterial(ce.ResolvedPath);
+                            ce.LoadedStandardPBR = true;
+                        }
+                        RenderMaterialData copy = ce.Snapshot;
+                        if (!ce.LoadedStandardPBR) {
+                            copy.AlbedoColor = meshComp.Color1;
+                            copy.SecondaryColor = meshComp.Color2;
+                            copy.TileScale = glm::vec2(meshComp.TileScale);
+                            copy.PatternMode = meshComp.PatternMode;
+                        }
+                        return copy;
+                    }
+                }
+            }
+
             const auto resolved = FileSystem::ResolveAssetPath(PathFromUtf8(matRef));
-            if (ApplyGraphMaterialToSkinSnapshot(resolved, out)) {
-                return out;
+            CachedSkinMaterialEntry fresh{};
+            fresh.SourceGeneration = srcGen;
+            fresh.MaterialCacheGeneration = matCacheGen;
+            fresh.DeviceEpoch = deviceEpoch;
+            fresh.ResolvedPath = resolved;
+            fresh.Snapshot = out;
+            if (ApplyGraphMaterialToSkinSnapshot(resolved, fresh.Snapshot)) {
+                fresh.IsGraphOrInstance = true;
+            } else if (auto loaded = MaterialCache::FindLoadedMaterial(resolved)) {
+                fresh.Snapshot.MaterialAsset = loaded;
+                ApplyLoadedMaterialToSkinSnapshot(*loaded, fresh.Snapshot);
+                fresh.Snapshot.RHIMaterialAsset = MaterialCache::FindLoadedRHIMaterial(resolved);
+                fresh.LoadedStandardPBR = true;
             }
-            if (auto loaded = MaterialCache::FindLoadedMaterial(resolved)) {
-                out.MaterialAsset = loaded;
-                ApplyLoadedMaterialToSkinSnapshot(*loaded, out);
+            const bool returnCachedSnapshot = fresh.IsGraphOrInstance || fresh.LoadedStandardPBR;
+            RenderMaterialData result = fresh.Snapshot;
+            {
+                std::lock_guard<std::mutex> lock(s_SkinMaterialCacheMutex);
+                s_SkinMaterialCache.insert_or_assign(matRef, std::move(fresh));
             }
-            return out;
+            if (!returnCachedSnapshot) {
+                result.AlbedoColor = meshComp.Color1;
+                result.SecondaryColor = meshComp.Color2;
+                result.TileScale = glm::vec2(meshComp.TileScale);
+                result.PatternMode = meshComp.PatternMode;
+            }
+            return result;
         }
 
     } // namespace Detail::SceneExtract

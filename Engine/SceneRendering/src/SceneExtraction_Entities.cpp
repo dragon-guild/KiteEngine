@@ -1049,33 +1049,38 @@ namespace Kite::Detail::SceneExtract {
                 const bool timeRewound = (bendState.LastSceneTime >= 0.0f && (world.SceneTime + 1e-4f) < bendState.LastSceneTime);
                 bendState.LastSceneTime = world.SceneTime;
 
-                AppendPhysicsGrassBendStamps(
-                    scene,
-                    registry,
-                    isGameplayView,
-                    motionResolver,
-                    dt,
-                    world.Camera.Position,
-                    bendState.Map.GetCoverageMeters(),
-                    instBatches,
-                    world.FoliageBendStamps);
-
-                if (timeRewound || (dt <= 0.0f && bendState.HadStampsLastFrame)) {
-                    bendState.Map.Reset();
+                if (!instBatches.empty()) {
+                    AppendPhysicsGrassBendStamps(
+                        scene,
+                        registry,
+                        isGameplayView,
+                        motionResolver,
+                        dt,
+                        world.Camera.Position,
+                        bendState.Map.GetCoverageMeters(),
+                        instBatches,
+                        world.FoliageBendStamps);
                 }
-                bendState.Map.Step(glm::vec2(world.Camera.Position.x, world.Camera.Position.z),
-                                   dt,
-                                   world.FoliageBendStamps,
-                                   canCreateGPU);
-                bendState.HadStampsLastFrame = !world.FoliageBendStamps.empty();
+
+                const bool hasActiveGrassWork =
+                    !instBatches.empty() || !world.FoliageBendStamps.empty() || bendState.HadStampsLastFrame;
+                if (hasActiveGrassWork || timeRewound) {
+                    if (timeRewound || (dt <= 0.0f && bendState.HadStampsLastFrame)) {
+                        bendState.Map.Reset();
+                    }
+                    bendState.Map.Step(glm::vec2(world.Camera.Position.x, world.Camera.Position.z),
+                                       dt,
+                                       world.FoliageBendStamps,
+                                       canCreateGPU);
+                    bendState.HadStampsLastFrame = !world.FoliageBendStamps.empty();
+                }
                 world.GrassBendMap.WorldOriginXZ = bendState.Map.GetWorldOriginXZ();
                 world.GrassBendMap.CoverageMeters = bendState.Map.GetCoverageMeters();
                 world.GrassBendMap.Resolution = bendState.Map.GetResolution();
                 world.GrassBendMap.RecoveryRate = bendState.Map.GetRecoveryRate();
                 world.GrassBendMap.Texture = bendState.Map.GetTexture();
                 world.GrassBendMap.ContentRevision = bendState.Map.GetContentRevision();
-                if (nativeReady && !canCreateGPU &&
-                    (!instBatches.empty() || !world.FoliageBendStamps.empty() || !world.GrassBendMap.Texture)) {
+                if (nativeReady && !canCreateGPU && hasActiveGrassWork) {
                     ensurePending().HasPendingGrassBendUpload = true;
                 }
             }

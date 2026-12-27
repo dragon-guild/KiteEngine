@@ -317,10 +317,12 @@ namespace Kite {
                     RHIMeshNanitePayload nanitePayload;
                     if (BuildNanitePayload(source, assetPath, nanitePayload)) {
                         std::lock_guard<std::mutex> lock(m_NaniteMutex);
+                        m_NoNanitePayloadKeys.erase(assetPath);
                         m_NanitePayloads[assetPath] = std::move(nanitePayload);
                     } else {
                         std::lock_guard<std::mutex> lock(m_NaniteMutex);
                         m_NanitePayloads.erase(assetPath);
+                        m_NoNanitePayloadKeys.insert(assetPath);
                     }
                     KITE_CORE_INFO("RHIMeshRegistry: Cached GPU mesh '{0}' ({1} verts, {2} idx, {3} LODs)",
                         assetPath, mesh->GetVertexCount(), mesh->GetIndexCount(), mesh->GetLODCount());
@@ -357,6 +359,8 @@ namespace Kite {
     void RHIMeshRegistry::RegisterMesh(const std::string& key, const std::shared_ptr<RHIMesh>& mesh) {
         if (!key.empty() && mesh) {
             m_MeshCache[key] = mesh;
+            std::lock_guard<std::mutex> lock(m_NaniteMutex);
+            m_NoNanitePayloadKeys.erase(key);
         }
     }
 
@@ -380,6 +384,11 @@ namespace Kite {
                 outAssetKey = findIt->second.AssetKey;
                 return true;
             }
+            if ((!optionalSource || optionalSource->DerivedClusterDAG.Empty()) &&
+                canonicalBuiltin.empty() &&
+                m_NoNanitePayloadKeys.contains(cacheKey)) {
+                return false;
+            }
         }
         if (optionalSource && !optionalSource->DerivedClusterDAG.Empty()) {
             RHIMeshNanitePayload built;
@@ -389,6 +398,7 @@ namespace Kite {
                 outAssetKey = built.AssetKey;
                 if (!cacheKey.empty()) {
                     std::lock_guard<std::mutex> lock(m_NaniteMutex);
+                    m_NoNanitePayloadKeys.erase(cacheKey);
                     m_NanitePayloads[cacheKey] = std::move(built);
                 }
                 return true;
@@ -401,9 +411,14 @@ namespace Kite {
                 outCBVHBlob = built.CBVHBlob;
                 outAssetKey = built.AssetKey;
                 std::lock_guard<std::mutex> lock(m_NaniteMutex);
+                m_NoNanitePayloadKeys.erase(canonicalBuiltin);
                 m_NanitePayloads[canonicalBuiltin] = std::move(built);
                 return true;
             }
+        }
+        if (!cacheKey.empty() && canonicalBuiltin.empty()) {
+            std::lock_guard<std::mutex> lock(m_NaniteMutex);
+            m_NoNanitePayloadKeys.insert(cacheKey);
         }
         return false;
     }
@@ -413,6 +428,7 @@ namespace Kite {
         m_FileRevisions.clear();
         std::lock_guard<std::mutex> lock(m_NaniteMutex);
         m_NanitePayloads.clear();
+        m_NoNanitePayloadKeys.clear();
     }
 
 }

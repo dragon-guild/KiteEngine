@@ -717,7 +717,9 @@ namespace Kite {
                 for (auto& mat : skin.SubmeshMaterials) {
                     if (!mat.MaterialPath.empty() && !mat.RHIMaterialAsset) {
                         const auto resolvedPath = FileSystem::ResolveAssetPath(PathFromUtf8(mat.MaterialPath));
-                        if (mat.MaterialAsset || !ApplyGraphMaterialToSkinSnapshot(resolvedPath, mat)) {
+                        if (mat.UseMaterialGraph || (!mat.MaterialAsset && ApplyGraphMaterialToSkinSnapshot(resolvedPath, mat))) {
+                            // Graph/instance material resolved (or already marked).
+                        } else {
                             if (!mat.MaterialAsset) {
                                 mat.MaterialAsset = MaterialCache::GetMaterial(resolvedPath);
                             }
